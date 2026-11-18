@@ -1033,7 +1033,7 @@ export default function SettingsDesktop() {
                           const p = e.target.value;
                           const patch: { provider: string; model?: string } = { provider: p };
                           const groqModels = ["openai/gpt-oss-120b"];
-                          const aicModels = ["deepseek/deepseek-chat", "openai/gpt-5-mini", "google/gemini-2.5-flash", "anthropic/claude-haiku-4.5"];
+                          const aicModels = ["deepseek/deepseek-chat", "google/gemini-2.5-flash", "anthropic/claude-haiku-4.5", "openai/gpt-5-mini"];
                           const indosModels = ["gemini/gemini-3.5-flash-lite", "openrouter/meta-llama/llama-4-scout", "deepseek/deepseek-v4-flash"];
                           if (p === "groq" && !groqModels.includes(aiModel)) patch.model = groqModels[0];
                           if (p === "aicredits" && !aicModels.includes(aiModel)) patch.model = aicModels[0];
@@ -1235,9 +1235,9 @@ export default function SettingsDesktop() {
                       style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
                     >
                       <option value="deepseek/deepseek-chat" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>DeepSeek V3 — cheapest, recommended</option>
-                      <option value="openai/gpt-5-mini" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>GPT-5 Mini — low cost</option>
                       <option value="google/gemini-2.5-flash" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Gemini 2.5 Flash</option>
                       <option value="anthropic/claude-haiku-4.5" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Claude Haiku 4.5 — premium</option>
+                      <option value="openai/gpt-5-mini" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>GPT-5 Mini — expensive output, avoid</option>
                     </select>
                   </div>
                   )}
