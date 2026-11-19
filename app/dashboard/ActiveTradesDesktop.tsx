@@ -790,6 +790,9 @@ export default function ActiveTradesDesktop({
                   } else if (ru === "TRADEABLE") {
                     themeColor = "#06b6d4";
                     label = "AI confirms TRADEABLE";
+                  } else if (ru === "UNKNOWN") {
+                    themeColor = "#f59e0b";
+                    label = isBlocked ? "AI blocked entry (AI Error: treated as Sideways)" : "AI Error (treated as Sideways)";
                   }
 
                   return (

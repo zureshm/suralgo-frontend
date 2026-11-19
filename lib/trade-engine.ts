@@ -2250,11 +2250,16 @@ function handleStrategySignal(signal: any) {
       })
       .catch((e) => {
         addAiErrorLog(`[ai-guard] chart-history fetch failed for ${signalSymbol}: ${String(e)}`);
-        return null;
+        return { marketRegime: "UNKNOWN", blockEntry: true, suggestExit: false, confidence: 0, reason: `Chart history fetch failed (treated as sideways for protection)` };
       })
       .then((result) => {
         if (!result) return;
         lastAiResult[signalSymbol] = result;
+        if (result.marketRegime === "UNKNOWN") {
+          addAiErrorLog(`[ai-guard] ${signalSymbol} regime: UNKNOWN (treated as sideways for protection) — ${result.reason}`);
+        } else {
+          addAiLog(`[ai-guard] ${signalSymbol} regime: ${result.marketRegime} (blockEntry: ${result.blockEntry}, confidence: ${result.confidence}) — ${result.reason}`);
+        }
         const now = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false });
 
         // Always update AI suggestions list for both waiting and active trades
@@ -2304,14 +2309,19 @@ function handleStrategySignal(signal: any) {
               else if (activeTrades.find((t) => t.symbol === signalSymbol)) { addLogToActive(signalSymbol, expireLog); }
               addAiLog(`[ai-guard] BUY buffer expired for ${signalSymbol} after ${settings.entryBufferMaxCandles} candles`);
             } else {
-              const waitLog = `BUY buffer waiting â€” AI still sideways (${result.reason}, ${result.confidence}%) â€” candle ${buffered.candlesElapsed}/${settings.entryBufferMaxCandles} at ${now}`;
+              const isAiErr = result.marketRegime === "UNKNOWN";
+              const waitLog = isAiErr
+                ? `BUY buffer waiting — AI error (${result.reason}) treated as Sideways for protection — candle ${buffered.candlesElapsed}/${settings.entryBufferMaxCandles} at ${now}`
+                : `BUY buffer waiting — AI still sideways (${result.reason}, ${result.confidence}%) — candle ${buffered.candlesElapsed}/${settings.entryBufferMaxCandles} at ${now}`;
               if (waitingTrades.find((t) => t.symbol === signalSymbol)) { addLogToWaiting(signalSymbol, waitLog); }
               else if (activeTrades.find((t) => t.symbol === signalSymbol)) { addLogToActive(signalSymbol, waitLog); }
               addAiLog(`[ai-guard] BUY buffer waiting for ${signalSymbol}: candle ${buffered.candlesElapsed}/${settings.entryBufferMaxCandles}`);
             }
           }
 
-          addAiLog(`[ai-guard] Entry blocked for ${signalSymbol}: ${result.reason} (${result.confidence}%)`);
+          const isAiErr = result.marketRegime === "UNKNOWN";
+          const blockedLogReason = isAiErr ? `AI error (${result.reason}) treated as Sideways for protection` : result.reason;
+          addAiLog(`[ai-guard] Entry blocked for ${signalSymbol}: ${blockedLogReason} (${result.confidence}%)`);
         } else if ((settings.entryGuardEnabled || settings.reEntryGuardEnabled) && !result.blockEntry) {
           // AI says upwards â€” if there's a buffered BUY, fire it now
           const buffered = pendingBuyBuffer[signalSymbol];
@@ -2687,12 +2697,14 @@ function handleStrategySignal(signal: any) {
 
 
 
-    // AI Guard EntryGuard â€” check if AI blocked entry for this symbol
+    // AI Guard EntryGuard — check if AI blocked entry for this symbol
     const aiResult = lastAiResult[signalSymbol];
     const aiSettings = getAiGuardSettings();
-    if (aiSettings.entryGuardEnabled && aiResult && aiResult.blockEntry && signal.signal !== "BOOMBUY") {
+    if (aiSettings.entryGuardEnabled && aiResult && (aiResult.blockEntry || aiResult.marketRegime === "UNKNOWN") && signal.signal !== "BOOMBUY") {
+      const isAiErr = aiResult.marketRegime === "UNKNOWN";
+      const errPrefix = isAiErr ? `AI error (${aiResult.reason}) treated as Sideways for protection` : `${aiResult.reason} (${aiResult.confidence}%)`;
       if (aiSettings.entryBufferMaxCandles > 0) {
-        // Buffer the BUY instead of permanently blocking â€” wait up to N candles for upwards
+        // Buffer the BUY instead of permanently blocking — wait up to N candles for upwards
         pendingBuyBuffer[signalSymbol] = {
           signalType: "BUY",
           bufferedCandleTime: candleTime ?? "",
@@ -2700,16 +2712,16 @@ function handleStrategySignal(signal: any) {
           originalSignal: signal,
         };
         upsertWaitingAiSuggestion(signalSymbol, "ENTRY_BLOCKED");
-        const blockedLog = `BUY buffered by AI Guard â€” ${aiResult.reason} (${aiResult.confidence}%) at ${fmtTime(signal.lastCandleTime)} (waiting for upwards, up to ${aiSettings.entryBufferMaxCandles} candles)`;
+        const blockedLog = `BUY buffered by AI Guard — ${errPrefix} at ${fmtTime(signal.lastCandleTime)} (waiting for upwards, up to ${aiSettings.entryBufferMaxCandles} candles)`;
         if (matchingTrade) { addLogToWaiting(matchingTrade.symbol, blockedLog); }
         else if (activeForSymbol && !activeForSymbol.inPosition) { addLogToActive(activeForSymbol.symbol, blockedLog); }
-        addAiLog(`[ai-guard] BUY buffered for ${signalSymbol}: ${aiResult.reason} (${aiResult.confidence}%)`);
+        addAiLog(`[ai-guard] BUY buffered for ${signalSymbol}: ${errPrefix}`);
       } else {
         upsertWaitingAiSuggestion(signalSymbol, "ENTRY_BLOCKED");
-        const blockedLog = `BUY blocked by AI Guard â€” ${aiResult.reason} (${aiResult.confidence}%) at ${fmtTime(signal.lastCandleTime)}`;
+        const blockedLog = `BUY blocked by AI Guard — ${errPrefix} at ${fmtTime(signal.lastCandleTime)}`;
         if (matchingTrade) { addLogToWaiting(matchingTrade.symbol, blockedLog); }
         else if (activeForSymbol && !activeForSymbol.inPosition) { addLogToActive(activeForSymbol.symbol, blockedLog); }
-        addAiLog(`[ai-guard] BUY blocked for ${signalSymbol}: ${aiResult.reason} (${aiResult.confidence}%)`);
+        addAiLog(`[ai-guard] BUY blocked for ${signalSymbol}: ${errPrefix}`);
       }
       lastHandledSignalKey[signalSymbol] = signalKey;
       return;
@@ -2801,10 +2813,12 @@ function handleStrategySignal(signal: any) {
       return;
     }
 
-    // AI Guard EntryGuard for REENTER â€” same buffering logic as BUY
+    // AI Guard EntryGuard for REENTER — same buffering logic as BUY
     const reAiResult = lastAiResult[signalSymbol];
     const reAiSettings = getAiGuardSettings();
-    if (reAiSettings.reEntryGuardEnabled && reAiResult && reAiResult.blockEntry) {
+    if (reAiSettings.reEntryGuardEnabled && reAiResult && (reAiResult.blockEntry || reAiResult.marketRegime === "UNKNOWN")) {
+      const isAiErr = reAiResult.marketRegime === "UNKNOWN";
+      const errPrefix = isAiErr ? `AI error (${reAiResult.reason}) treated as Sideways for protection` : `${reAiResult.reason} (${reAiResult.confidence}%)`;
       if (reAiSettings.entryBufferMaxCandles > 0) {
         pendingBuyBuffer[signalSymbol] = {
           signalType: "REENTER",
@@ -2813,16 +2827,16 @@ function handleStrategySignal(signal: any) {
           originalSignal: signal,
         };
         upsertWaitingAiSuggestion(signalSymbol, "ENTRY_BLOCKED");
-        const blockedLog = `REENTER buffered by AI Re-Entry Guard â€” ${reAiResult.reason} (${reAiResult.confidence}%) at ${fmtTime(signal.lastCandleTime)} (waiting for upwards, up to ${reAiSettings.entryBufferMaxCandles} candles)`;
+        const blockedLog = `REENTER buffered by AI Re-Entry Guard — ${errPrefix} at ${fmtTime(signal.lastCandleTime)} (waiting for upwards, up to ${reAiSettings.entryBufferMaxCandles} candles)`;
         if (waitingTrades.find((t) => t.symbol === signalSymbol)) { addLogToWaiting(signalSymbol, blockedLog); }
         else { addLogToActive(signalSymbol, blockedLog); }
-        addAiLog(`[ai-guard] REENTER buffered for ${signalSymbol}: ${reAiResult.reason} (${reAiResult.confidence}%)`);
+        addAiLog(`[ai-guard] REENTER buffered for ${signalSymbol}: ${errPrefix}`);
       } else {
         upsertWaitingAiSuggestion(signalSymbol, "ENTRY_BLOCKED");
-        const blockedLog = `REENTER blocked by AI Re-Entry Guard â€” ${reAiResult.reason} (${reAiResult.confidence}%) at ${fmtTime(signal.lastCandleTime)}`;
+        const blockedLog = `REENTER blocked by AI Re-Entry Guard — ${errPrefix} at ${fmtTime(signal.lastCandleTime)}`;
         if (waitingTrades.find((t) => t.symbol === signalSymbol)) { addLogToWaiting(signalSymbol, blockedLog); }
         else { addLogToActive(signalSymbol, blockedLog); }
-        addAiLog(`[ai-guard] REENTER blocked for ${signalSymbol}: ${reAiResult.reason} (${reAiResult.confidence}%)`);
+        addAiLog(`[ai-guard] REENTER blocked for ${signalSymbol}: ${errPrefix}`);
       }
       lastHandledSignalKey[signalSymbol] = signalKey;
       return;
@@ -3052,15 +3066,17 @@ function handleLtpMonitoring(ltpMap: Record<string, number>, marketTime?: string
                 }
                 continue;
               }
-              // AI Guard check â€” block re-entry if AI says sideways/reversing
+              // AI Guard check — block re-entry if AI says sideways/reversing
               const aiSettings = getAiGuardSettings();
               if (aiSettings.reEntryGuardEnabled && isAiGuardActive() && aiSymbolEnabled[trade.symbol] === true) {
                 const aiResult = lastAiResult[trade.symbol];
-                if (aiResult && aiResult.blockEntry) {
+                if (aiResult && (aiResult.blockEntry || aiResult.marketRegime === "UNKNOWN")) {
                   if (lastReEntryBlockedCandle[trade.symbol] !== lastStrategyCandleTime) {
                     lastReEntryBlockedCandle[trade.symbol] = lastStrategyCandleTime;
-                    addLogToActive(trade.symbol, `RE-ENTRY blocked by AI Re-Entry Guard â€” ${aiResult.marketRegime} (${aiResult.confidence}%) at ${currentTime}`);
-                    addAiLog(`[ai-guard] Auto re-entry blocked for ${trade.symbol}: ${aiResult.reason} (${aiResult.confidence}%)`);
+                    const isAiErr = aiResult.marketRegime === "UNKNOWN";
+                    const blockMsg = isAiErr ? `AI error (${aiResult.reason}) treated as Sideways for protection` : `${aiResult.marketRegime} (${aiResult.confidence}%)`;
+                    addLogToActive(trade.symbol, `RE-ENTRY blocked by AI Re-Entry Guard — ${blockMsg} at ${currentTime}`);
+                    addAiLog(`[ai-guard] Auto re-entry blocked for ${trade.symbol}: ${blockMsg}`);
                   }
                   continue;
                 }
