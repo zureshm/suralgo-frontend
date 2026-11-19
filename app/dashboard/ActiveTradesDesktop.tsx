@@ -770,22 +770,23 @@ export default function ActiveTradesDesktop({
                 {/* AI Guard — Entry blocked panel */}
                 {(() => {
                   const suggestion = aiSuggestions.find(
-                    (s) => s.symbol === t.symbol && s.type === "ENTRY_BLOCKED" && !s.dismissed
+                    (s) => s.symbol === t.symbol && (s.type === "ENTRY_BLOCKED" || s.type === "REGIME_CAUTION") && !s.dismissed
                   );
                   if (!suggestion) return null;
 
+                  const isBlocked = suggestion.type === "ENTRY_BLOCKED";
                   const ru = suggestion.marketRegime.toUpperCase();
                   let themeColor = "#a855f7";
-                  let label = "AI blocked entry (Sideways)";
+                  let label = isBlocked ? "AI blocked entry (Sideways)" : "AI suggests CAUTION (Sideways)";
                   if (ru.includes("UP") || ru.includes("BULL")) {
                     themeColor = "#22c55e";
                     label = "AI confirms UPWARDS";
                   } else if (ru.includes("DOWN") || ru.includes("BEAR")) {
                     themeColor = "#ef4444";
-                    label = "AI blocked entry (Downwards)";
+                    label = isBlocked ? "AI blocked entry (Downwards)" : "AI suggests CAUTION (Downwards)";
                   } else if (ru === "CHOPPY" || ru === "CHOP") {
                     themeColor = "#ec4899";
-                    label = "AI blocked entry (Choppy)";
+                    label = isBlocked ? "AI blocked entry (Choppy)" : "AI suggests CAUTION (Choppy)";
                   } else if (ru === "TRADEABLE") {
                     themeColor = "#06b6d4";
                     label = "AI confirms TRADEABLE";

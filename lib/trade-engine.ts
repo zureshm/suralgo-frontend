@@ -1191,6 +1191,40 @@ interface PendingBuyBuffer {
 }
 const pendingBuyBuffer: Record<string, PendingBuyBuffer> = {};
 
+// Upsert the waiting-trade AI suggestion for a symbol.
+// "ENTRY_BLOCKED" is written only when a real BUY/REENTER was just blocked or buffered;
+// "REGIME_CAUTION" is the ordinary advisory state. Returns without writing when no
+// waiting trade exists or no AI result has been recorded for the symbol yet.
+function upsertWaitingAiSuggestion(signalSymbol: string, type: "ENTRY_BLOCKED" | "REGIME_CAUTION") {
+  const aiResult = lastAiResult[signalSymbol];
+  if (!aiResult) return;
+  if (!waitingTrades.some((t) => t.symbol === signalSymbol)) return;
+  const now = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false });
+  for (let i = aiSuggestions.length - 1; i >= 0; i--) {
+    if (aiSuggestions[i].symbol === signalSymbol && (aiSuggestions[i].type === "ENTRY_BLOCKED" || aiSuggestions[i].type === "REGIME_CAUTION")) {
+      aiSuggestions.splice(i, 1);
+    }
+  }
+  aiSuggestions.push({
+    symbol: signalSymbol,
+    type,
+    marketRegime: aiResult.marketRegime,
+    confidence: aiResult.confidence,
+    reason: aiResult.reason,
+    timestamp: now,
+    dismissed: false,
+  });
+}
+
+// Remove the waiting-trade AI suggestion for a symbol (entry activated or block released).
+function clearWaitingAiSuggestion(signalSymbol: string) {
+  for (let i = aiSuggestions.length - 1; i >= 0; i--) {
+    if (aiSuggestions[i].symbol === signalSymbol && (aiSuggestions[i].type === "ENTRY_BLOCKED" || aiSuggestions[i].type === "REGIME_CAUTION")) {
+      aiSuggestions.splice(i, 1);
+    }
+  }
+}
+
 // â”€â”€â”€ Helpers â”€â”€â”€
 
 
@@ -2191,9 +2225,18 @@ function handleStrategySignal(signal: any) {
       .then((r) => r.json())
       .then((historyData) => {
         const histKey = niftySignalBinding[signalSymbol] ?? signalSymbol;
-        const candles = Array.isArray(historyData?.[histKey]) ? historyData[histKey] : [];
+        const allCandles = Array.isArray(historyData?.[histKey]) ? historyData[histKey] : [];
+        // chart-history returns the tail of ALL stored history — in backtests the
+        // full day may be pre-seeded, so the "last" candles can be AFTER the signal's
+        // candle. Cut at candleTime so the AI only sees what existed at signal time.
+        // In live mode this is a no-op (history end == current candle).
+        const curMin = toMinutes(candleTime);
+        const candles = curMin < 0 ? allCandles : allCandles.filter((c: any) => {
+          const m = toMinutes(c?.time);
+          return m < 0 || m <= curMin;
+        });
         if (candles.length === 0) {
-          addAiLog(`[ai-guard] No chart-history for ${signalSymbol}, skipping`);
+          addAiLog(`[ai-guard] No chart-history for ${signalSymbol} up to ${candleTime}, skipping`);
           return null;
         }
         // Auto-detect history readiness from chart-history response
@@ -2202,7 +2245,7 @@ function handleStrategySignal(signal: any) {
           symbolHistoryStatus[signalSymbol] = { status: "ready", candleCount: candles.length };
           symbolsWithFirstSignal.add(signalSymbol);
         }
-        addAiLog(`[ai-guard] ${signalSymbol}: ${candles.length} candles from chart-history, using last ${Math.min(candles.length, settings.candlesCount)}`);
+        addAiLog(`[ai-guard] ${signalSymbol}: ${candles.length} candles up to ${candleTime} (of ${allCandles.length} in history), using last ${Math.min(candles.length, settings.candlesCount)}`);
         return analyzeMarketRegime(signalSymbol, candles, tradeContext);
       })
       .catch((e) => {
@@ -2220,20 +2263,7 @@ function handleStrategySignal(signal: any) {
         const matchingActive = activeTrades.find((t) => t.symbol === signalSymbol && t.status === "ACTIVE");
 
         if (matchingWaiting) {
-          for (let i = aiSuggestions.length - 1; i >= 0; i--) {
-            if (aiSuggestions[i].symbol === signalSymbol && aiSuggestions[i].type === "ENTRY_BLOCKED") {
-              aiSuggestions.splice(i, 1);
-            }
-          }
-          aiSuggestions.push({
-            symbol: signalSymbol,
-            type: "ENTRY_BLOCKED",
-            marketRegime: result.marketRegime,
-            confidence: result.confidence,
-            reason: result.reason,
-            timestamp: now,
-            dismissed: false,
-          });
+          upsertWaitingAiSuggestion(signalSymbol, pendingBuyBuffer[signalSymbol] ? "ENTRY_BLOCKED" : "REGIME_CAUTION");
         }
 
         if (matchingActive) {
@@ -2268,6 +2298,7 @@ function handleStrategySignal(signal: any) {
             if (buffered.candlesElapsed >= settings.entryBufferMaxCandles) {
               // Buffer expired â€” AI never confirmed upwards within 5 candles
               delete pendingBuyBuffer[signalSymbol];
+              upsertWaitingAiSuggestion(signalSymbol, "REGIME_CAUTION");
               const expireLog = `BUY buffer expired after ${settings.entryBufferMaxCandles} candles â€” AI never confirmed upwards at ${now}`;
               if (waitingTrades.find((t) => t.symbol === signalSymbol)) { addLogToWaiting(signalSymbol, expireLog); }
               else if (activeTrades.find((t) => t.symbol === signalSymbol)) { addLogToActive(signalSymbol, expireLog); }
@@ -2296,6 +2327,7 @@ function handleStrategySignal(signal: any) {
               updateActiveTradeBuy(signalSymbol, entryPrice, fireLog);
             }
             delete pendingBuyBuffer[signalSymbol];
+            clearWaitingAiSuggestion(signalSymbol);
             setPendingSkippedBuy(signalSymbol, false);
             addAiLog(`[ai-guard] Buffered BUY fired for ${signalSymbol}: upwards confirmed after ${buffered.candlesElapsed} candle(s)`);
           }
@@ -2667,11 +2699,13 @@ function handleStrategySignal(signal: any) {
           candlesElapsed: 0,
           originalSignal: signal,
         };
+        upsertWaitingAiSuggestion(signalSymbol, "ENTRY_BLOCKED");
         const blockedLog = `BUY buffered by AI Guard â€” ${aiResult.reason} (${aiResult.confidence}%) at ${fmtTime(signal.lastCandleTime)} (waiting for upwards, up to ${aiSettings.entryBufferMaxCandles} candles)`;
         if (matchingTrade) { addLogToWaiting(matchingTrade.symbol, blockedLog); }
         else if (activeForSymbol && !activeForSymbol.inPosition) { addLogToActive(activeForSymbol.symbol, blockedLog); }
         addAiLog(`[ai-guard] BUY buffered for ${signalSymbol}: ${aiResult.reason} (${aiResult.confidence}%)`);
       } else {
+        upsertWaitingAiSuggestion(signalSymbol, "ENTRY_BLOCKED");
         const blockedLog = `BUY blocked by AI Guard â€” ${aiResult.reason} (${aiResult.confidence}%) at ${fmtTime(signal.lastCandleTime)}`;
         if (matchingTrade) { addLogToWaiting(matchingTrade.symbol, blockedLog); }
         else if (activeForSymbol && !activeForSymbol.inPosition) { addLogToActive(activeForSymbol.symbol, blockedLog); }
@@ -2693,6 +2727,7 @@ function handleStrategySignal(signal: any) {
 
     // Clear buffer and pending skipped buy on successful entry
     delete pendingBuyBuffer[signalSymbol];
+    clearWaitingAiSuggestion(signalSymbol);
     setPendingSkippedBuy(signalSymbol, false);
 
     lastHandledSignalKey[signalSymbol] = signalKey;
@@ -2777,11 +2812,13 @@ function handleStrategySignal(signal: any) {
           candlesElapsed: 0,
           originalSignal: signal,
         };
+        upsertWaitingAiSuggestion(signalSymbol, "ENTRY_BLOCKED");
         const blockedLog = `REENTER buffered by AI Re-Entry Guard â€” ${reAiResult.reason} (${reAiResult.confidence}%) at ${fmtTime(signal.lastCandleTime)} (waiting for upwards, up to ${reAiSettings.entryBufferMaxCandles} candles)`;
         if (waitingTrades.find((t) => t.symbol === signalSymbol)) { addLogToWaiting(signalSymbol, blockedLog); }
         else { addLogToActive(signalSymbol, blockedLog); }
         addAiLog(`[ai-guard] REENTER buffered for ${signalSymbol}: ${reAiResult.reason} (${reAiResult.confidence}%)`);
       } else {
+        upsertWaitingAiSuggestion(signalSymbol, "ENTRY_BLOCKED");
         const blockedLog = `REENTER blocked by AI Re-Entry Guard â€” ${reAiResult.reason} (${reAiResult.confidence}%) at ${fmtTime(signal.lastCandleTime)}`;
         if (waitingTrades.find((t) => t.symbol === signalSymbol)) { addLogToWaiting(signalSymbol, blockedLog); }
         else { addLogToActive(signalSymbol, blockedLog); }
@@ -2809,6 +2846,7 @@ function handleStrategySignal(signal: any) {
       updateActiveTradeBuy(signalSymbol, String(latestClose ?? ""), reenterLog);
     }
     delete pendingBuyBuffer[signalSymbol];
+    clearWaitingAiSuggestion(signalSymbol);
     setPendingSkippedBuy(signalSymbol, false);
     lastHandledSignalKey[signalSymbol] = signalKey;
     return;
