@@ -689,6 +689,8 @@ const boundLastTickLtp: Record<string, number> = {};
 // Tracks the last real option candle time consumed from /evaluate?symbol=<option>,
 // so we only update lastCandleCloseMap when a fresh option close arrives.
 const boundLastOptionCandleTime: Record<string, string> = {};
+// Persistent latest-known LTP cache across all symbols — updated on every price fetch
+const latestKnownLtp: Record<string, number> = {};
 
 // Last SL floor shown in the trade log — reset per entry so each new cycle's
 // SL level is logged once ("SL set at ...").
@@ -2173,9 +2175,24 @@ function handleStrategySignal(signal: any) {
     }
   }
 
-  const latestClose = signal.close ?? signal.candles?.[signal.candles.length - 1]?.close;
-
   const signalSymbol = signal.symbol;
+  const isBound = Boolean(signalSymbol && niftySignalBinding[signalSymbol]);
+
+  // For bound symbols, signal.candles contains index candles (~25,000+), NOT option candles.
+  // Therefore, bound symbols must NEVER fall back to signal.candles for their execution price!
+  let latestClose = signal.close;
+  if (!isBound && latestClose == null) {
+    latestClose = signal.candles?.[signal.candles.length - 1]?.close;
+  } else if (isBound && latestClose == null) {
+    latestClose = lastCandleCloseMap[signalSymbol] ?? latestKnownLtp[signalSymbol];
+  }
+
+  // Sanity check: Bound option trades must never execute at index prices (> 5000)
+  if (isBound && Number.isFinite(Number(latestClose)) && Number(latestClose) > 5000) {
+    console.error(`[trade-engine] Rejected leaked index price ₹${latestClose} for bound symbol ${signalSymbol}`);
+    latestClose = lastCandleCloseMap[signalSymbol] ?? latestKnownLtp[signalSymbol];
+    if (Number(latestClose) > 5000) latestClose = undefined;
+  }
 
   const lastCandle = signal.candles?.[signal.candles.length - 1];
 
@@ -2326,8 +2343,14 @@ function handleStrategySignal(signal: any) {
           // AI says upwards â€” if there's a buffered BUY, fire it now
           const buffered = pendingBuyBuffer[signalSymbol];
           if (buffered) {
-            const currentClose = lastCandleCloseMap[signalSymbol];
-            const entryPrice = String(currentClose ?? latestClose ?? "");
+            const currentClose = isBound
+              ? (lastCandleCloseMap[signalSymbol] ?? latestKnownLtp[signalSymbol])
+              : (lastCandleCloseMap[signalSymbol] ?? latestClose);
+            const entryPrice = String(currentClose ?? "");
+            if (isBound && (!Number.isFinite(Number(entryPrice)) || Number(entryPrice) <= 0 || Number(entryPrice) > 5000)) {
+              addAiLog(`[ai-guard] Buffered BUY fire deferred for ${signalSymbol}: waiting for valid option LTP (got ₹${entryPrice})`);
+              return;
+            }
             const fireLog = `BUY fired from buffer â€” AI confirmed upwards (${result.marketRegime}, ${result.confidence}%) after ${buffered.candlesElapsed} candle(s) at ${now}`;
             const matchingTrade = waitingTrades.find((t) => t.symbol === signalSymbol);
             const activeTrade2 = activeTrades.find((t) => t.symbol === signalSymbol && t.status === "ACTIVE");
@@ -2727,6 +2750,14 @@ function handleStrategySignal(signal: any) {
       return;
     }
 
+    // Defense-in-depth: if price is missing or still an index price for bound symbol, reject entry
+    if (isBound && (!Number.isFinite(Number(latestClose)) || Number(latestClose) <= 0 || Number(latestClose) > 5000)) {
+      console.error(`[trade-engine] BUY blocked for bound option ${signalSymbol}: invalid price ₹${latestClose} (index price detected). Waiting for real option LTP.`);
+      if (matchingTrade) addLogToWaiting(matchingTrade.symbol, `BUY blocked — real option LTP not available (index price ₹${latestClose} rejected)`);
+      else if (activeForSymbol) addLogToActive(activeForSymbol.symbol, `BUY blocked — real option LTP not available (index price ₹${latestClose} rejected)`);
+      return;
+    }
+
     if (matchingTrade) {
 
       activateWaitingTrade(matchingTrade.symbol, String(latestClose ?? ""), `${signal.signal} triggered for ₹ ` + String(latestClose ?? "") + " at " + fmtTime(signal.lastCandleTime));
@@ -2848,6 +2879,14 @@ function handleStrategySignal(signal: any) {
       const priceLog = `REENTER skipped â€“ current price ₹${latestClose} <= last exit price ₹${lastExitPrice} at ${fmtTime(signal.lastCandleTime)}`;
       if (waitingTrades.find((t) => t.symbol === signalSymbol)) { addLogToWaiting(signalSymbol, priceLog); } else { addLogToActive(signalSymbol, priceLog); }
       lastHandledSignalKey[signalSymbol] = signalKey;
+      return;
+    }
+
+    // Defense-in-depth: if price is missing or still an index price for bound symbol, reject entry
+    if (isBound && (!Number.isFinite(Number(latestClose)) || Number(latestClose) <= 0 || Number(latestClose) > 5000)) {
+      console.error(`[trade-engine] REENTER blocked for bound option ${signalSymbol}: invalid price ₹${latestClose} (index price detected). Waiting for real option LTP.`);
+      if (waitingTrades.find((t) => t.symbol === signalSymbol)) addLogToWaiting(signalSymbol, `REENTER blocked — real option LTP not available (index price ₹${latestClose} rejected)`);
+      else addLogToActive(signalSymbol, `REENTER blocked — real option LTP not available (index price ₹${latestClose} rejected)`);
       return;
     }
 
@@ -3436,7 +3475,11 @@ async function tick() {
         const prices = await ltpRes.json();
         if (Array.isArray(prices)) {
           for (const p of prices) {
-            if (p?.symbol && Number.isFinite(Number(p.ltp))) boundLtp[p.symbol] = Number(p.ltp);
+            if (p?.symbol && Number.isFinite(Number(p.ltp))) {
+              const val = Number(p.ltp);
+              boundLtp[p.symbol] = val;
+              latestKnownLtp[p.symbol] = val;
+            }
           }
         }
       } catch { /* market data not running */ }
@@ -3496,34 +3539,57 @@ async function tick() {
             for (const real of Object.keys(niftySignalBinding)) {
               if (niftySignalBinding[real] !== src) continue;
               const stamped = { ...signal, symbol: real };
-              if (Number.isFinite(boundLtp[real])) {
-                stamped.close = boundLtp[real];
-                // Freeze the option's "candle close" to its last tick of the
-                // minute that just ended — only when the FAKE candle rolls.
-                const srcCt = signal.lastCandleTime || signal.candles?.[signal.candles.length - 1]?.time;
-                if (srcCt) {
-                  const realClose = boundRealClose[real];
-                  if (realClose) {
-                    // Real option candle close is available from the strategy
-                    // server. Update lastCandleCloseMap whenever a new option
-                    // candle arrives — this is the true completed-candle
-                    // close, not an LTP approximation.
-                    if (boundLastOptionCandleTime[real] !== realClose.time) {
-                      lastCandleCloseMap[real] = realClose.close;
-                      boundLastOptionCandleTime[real] = realClose.time;
-                    }
-                  } else if (boundLastSeenCandle[real] === undefined) {
-                    // First poll, no real close yet — seed with current LTP
-                    lastCandleCloseMap[real] = boundLtp[real];
+
+              // Resolve the option's real price with fallbacks:
+              // 1. Live LTP from this poll
+              // 2. Completed candle close from option's own /evaluate
+              // 3. Persistent cached LTP from monitor loop
+              // 4. Previously frozen candle close
+              // 5. Last tick LTP
+              const rawOptionPrice = Number.isFinite(boundLtp[real]) && boundLtp[real] > 0
+                ? boundLtp[real]
+                : (Number.isFinite(boundRealClose[real]?.close) && boundRealClose[real].close > 0)
+                  ? boundRealClose[real].close
+                  : (Number.isFinite(latestKnownLtp[real]) && latestKnownLtp[real] > 0)
+                    ? latestKnownLtp[real]
+                    : (Number.isFinite(lastCandleCloseMap[real]) && lastCandleCloseMap[real] > 0)
+                      ? lastCandleCloseMap[real]
+                      : boundLastTickLtp[real];
+
+              // Sanity check: options on Nifty/Sensex trade in premiums (typically < 3000-5000), NEVER at index values (~25k-85k)
+              const isValidOptionPrice = Number.isFinite(rawOptionPrice) && rawOptionPrice > 0 && rawOptionPrice < 10000;
+
+              if (isValidOptionPrice) {
+                stamped.close = rawOptionPrice;
+              } else {
+                delete stamped.close; // NEVER leave the index close!
+              }
+
+              const srcCt = signal.lastCandleTime || signal.candles?.[signal.candles.length - 1]?.time;
+              if (srcCt) {
+                const realClose = boundRealClose[real];
+                if (realClose && Number.isFinite(realClose.close) && realClose.close < 10000) {
+                  if (boundLastOptionCandleTime[real] !== realClose.time) {
+                    lastCandleCloseMap[real] = realClose.close;
+                    boundLastOptionCandleTime[real] = realClose.time;
+                  }
+                } else if (isValidOptionPrice) {
+                  if (boundLastSeenCandle[real] === undefined) {
+                    lastCandleCloseMap[real] = rawOptionPrice;
                   } else if (boundLastSeenCandle[real] !== srcCt && Number.isFinite(boundLastTickLtp[real])) {
-                    // FAKE rolled but real close fetch failed — fallback to
-                    // the LTP-freeze emulation.
                     lastCandleCloseMap[real] = boundLastTickLtp[real];
                   }
-                  boundLastSeenCandle[real] = srcCt;
-                  boundLastTickLtp[real] = boundLtp[real];
                 }
+                boundLastSeenCandle[real] = srcCt;
+                if (isValidOptionPrice) boundLastTickLtp[real] = rawOptionPrice;
               }
+
+              // Guard against relaying BUY/REENTER with index price if option price is completely missing
+              if ((signal.signal === "BUY" || signal.signal === "REENTER" || signal.signal === "BOOMBUY") && !isValidOptionPrice) {
+                console.warn(`[trade-engine] ${signal.signal} signal for bound option ${real} suppressed: real option price unavailable (would leak index price ₹${signal.close})`);
+                continue;
+              }
+
               handleStrategySignal(stamped);
             }
           } else {
@@ -3573,7 +3639,10 @@ async function tick() {
 
               const v = Number(p.ltp);
 
-              if (Number.isFinite(v)) { ltpMap[p.symbol] = v; }
+              if (Number.isFinite(v)) {
+                ltpMap[p.symbol] = v;
+                latestKnownLtp[p.symbol] = v;
+              }
 
             }
 
