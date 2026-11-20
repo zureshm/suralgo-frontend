@@ -133,6 +133,7 @@ export default function SettingsDesktop() {
   const aiProvider = aiSettings.provider;
   const aiModel = aiSettings.model;
   const aiApiKey = aiSettings.apiKey;
+  const isLocalEngine = aiProvider === "local" || aiProvider === "local_v2" || aiProvider === "local_v3" || aiProvider === "local_v4";
 
   const aiSettingsLoadedRef = useRef(false);
   const aiDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1029,9 +1030,9 @@ export default function SettingsDesktop() {
                         )}
                       </div>
                       <select
-                        value={aiProvider} onChange={(e) => {
+                        value={isLocalEngine ? "local" : aiProvider} onChange={(e) => {
                           const p = e.target.value;
-                          const patch: { provider: string; model?: string } = { provider: p };
+                          const patch: { provider: string; model?: string } = { provider: p === "local" && isLocalEngine ? aiProvider : p };
                           const groqModels = ["openai/gpt-oss-120b"];
                           const aicModels = ["deepseek/deepseek-chat", "anthropic/claude-haiku-4.5"];
                           const indosModels = ["gemini/gemini-3.5-flash-lite", "openrouter/meta-llama/llama-4-scout", "deepseek/deepseek-v4-flash"];
@@ -1043,10 +1044,7 @@ export default function SettingsDesktop() {
                         className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
                         style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
                       >
-                        <option value="local" style={{ background: "var(--theme-popup-bg)" }}>Dinkan V1 (Rule Engine)</option>
-                        <option value="local_v2" style={{ background: "var(--theme-popup-bg)" }}>Dinkan V2 (Choppy & Spike Guard)</option>
-                        <option value="local_v3" style={{ background: "var(--theme-popup-bg)" }}>Dinkan V3 (Swift Trend Sniper)</option>
-                        <option value="local_v4" style={{ background: "var(--theme-popup-bg)" }}>Dinkan V4 (Choppy Filter)</option>
+                        <option value="local" style={{ background: "var(--theme-popup-bg)" }}>Dinkan (Local)</option>
                         <option value="groq" style={{ background: "var(--theme-popup-bg)" }}>Groq (free)</option>
                         <option value="aicredits" style={{ background: "var(--theme-popup-bg)" }}>AI Credits (paid, INR)</option>
                         <option value="indos" style={{ background: "var(--theme-popup-bg)" }}>Indos (₹500 free credits)</option>
@@ -1209,6 +1207,23 @@ export default function SettingsDesktop() {
                       </div>
                     )}
                   </div>
+
+                  {/* Dinkan Model dropdown */}
+                  {isLocalEngine && (
+                  <div className="pt-4">
+                    <label className="block mb-1" style={labelStyle}>Choose model</label>
+                    <select
+                      value={aiProvider} onChange={(e) => updateAiSettings({ provider: e.target.value })}
+                      className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
+                      style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
+                    >
+                      <option value="local" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Dinkan V1 (Rule Engine)</option>
+                      <option value="local_v2" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Dinkan V2 (Choppy & Spike Guard)</option>
+                      <option value="local_v3" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Dinkan V3 (Swift Trend Sniper)</option>
+                      <option value="local_v4" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Dinkan V4 (Choppy Filter)</option>
+                    </select>
+                  </div>
+                  )}
 
                   {/* Groq Model dropdown */}
                   {aiProvider === "groq" && (
