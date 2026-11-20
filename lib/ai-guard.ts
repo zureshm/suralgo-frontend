@@ -350,21 +350,38 @@ Return ONLY valid JSON:
 }`;
 }
 
+function formatShortTime(rawTime?: string): string {
+  if (!rawTime) return "";
+  const match = String(rawTime).match(/(\d{1,2}:\d{2})/);
+  return match ? match[1] : rawTime;
+}
+
+function formatPrice(val: unknown): string {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return "0";
+  // Index/large values (>= 1000) round to whole number to save decimal tokens
+  if (Math.abs(n) >= 1000) {
+    return Math.round(n).toString();
+  }
+  // Option premiums or smaller values (< 1000) keep 1 decimal place (e.g. 307.8)
+  return (Math.round(n * 10) / 10).toString();
+}
+
 export function buildCompactCandles(candles: { time?: string; open: number; high: number; low: number; close: number; volume?: number }[], maxCount: number, considerVolume: boolean = false, useHeikinAshi: boolean = true): string {
   if (!Array.isArray(candles) || candles.length === 0) return "";
   const processedCandles = useHeikinAshi ? convertToHeikinAshi(candles) : candles;
   const slice = processedCandles.slice(-maxCount);
   return slice
     .map((c, i) => {
-      const time = c.time || "";
-      const o = Number(c.open).toFixed(2);
-      const h = Number(c.high).toFixed(2);
-      const l = Number(c.low).toFixed(2);
-      const cl = Number(c.close).toFixed(2);
+      const time = formatShortTime(c.time);
+      const o = formatPrice(c.open);
+      const h = formatPrice(c.high);
+      const l = formatPrice(c.low);
+      const cl = formatPrice(c.close);
       if (considerVolume) {
         // Get volume from original candles (HA transform doesn't carry volume)
         const origIndex = candles.length - slice.length + i;
-        const vol = origIndex >= 0 && origIndex < candles.length ? (candles[origIndex].volume || 0) : 0;
+        const vol = origIndex >= 0 && origIndex < candles.length ? Math.round(Number(candles[origIndex].volume) || 0) : 0;
         return `${time},${o},${h},${l},${cl},${vol}`;
       }
       return `${time},${o},${h},${l},${cl}`;
