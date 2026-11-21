@@ -79,6 +79,30 @@ function getDisplayName(key: string) {
   return STRATEGY_DISPLAY_NAMES[key] || key;
 }
 
+// ₹ per 1M tokens (input/output) — snapshot Nov 2026, update when pricing changes
+const AI_MODEL_PRICING: Record<string, { in: number; out: number }> = {
+  "deepseek/deepseek-chat": { in: 25.27, out: 101.01 },
+  "anthropic/claude-haiku-4.5": { in: 98.04, out: 490.21 },
+  "gemini/gemini-3.5-flash-lite": { in: 30.29, out: 252.96 },
+  "openrouter/meta-llama/llama-4-scout": { in: 10.02, out: 30.05 },
+  "deepseek/deepseek-v4-flash": { in: 45.32, out: 134.93 },
+  "sarvam-105b": { in: 10, out: 25 },
+  "deepseekv4.1-flash-1017": { in: 14, out: 55 },
+  "glm5.3-flash": { in: 13.5, out: 45 },
+  "gemma4": { in: 35, out: 90 },
+};
+
+// ~1500 tok in per call, 1 call/min/symbol, 300 min/day.
+// Thinking "low" adds ~900 reasoning tok billed as output (glm5.3-flash always thinks)
+function modelCostNote(modelId: string, provider: string, thinkingLevel: string): string {
+  if (provider === "groq") return "Free tier";
+  const p = AI_MODEL_PRICING[modelId];
+  if (!p) return "";
+  const outTok = thinkingLevel === "low" || modelId === "glm5.3-flash" ? 1200 : 300;
+  const perDay = ((1500 * p.in + outTok * p.out) / 1e6) * 300;
+  return `≈₹${perDay.toFixed(1)}/day per symbol`;
+}
+
 export default function SettingsDesktop() {
   const [activeStrategy, setActiveStrategy] = useState<string>("");
   const [availableStrategies, setAvailableStrategies] = useState<string[]>([]);
@@ -132,6 +156,7 @@ export default function SettingsDesktop() {
   const aiUseHeikinAshi = aiSettings.useHeikinAshi;
   const aiProvider = aiSettings.provider;
   const aiModel = aiSettings.model;
+  const aiThinkingLevel = aiSettings.thinkingLevel;
   const aiApiKey = aiSettings.apiKey;
   const isLocalEngine = aiProvider === "local" || aiProvider === "local_v2" || aiProvider === "local_v3" || aiProvider === "local_v4";
 
@@ -224,6 +249,7 @@ export default function SettingsDesktop() {
             useHeikinAshi: typeof data.useHeikinAshi === "boolean" ? data.useHeikinAshi : true,
             provider: typeof data.provider === "string" ? data.provider : "local",
             model: typeof data.model === "string" ? data.model : "openai/gpt-oss-120b",
+            thinkingLevel: data.thinkingLevel === "low" ? "low" : "off",
             apiKey: Array.isArray(data.apiKeys) ? data.apiKeys.join("\n") : (typeof data.apiKey === "string" ? data.apiKey : ""),
           });
           // Sync to localStorage as cache
@@ -360,11 +386,12 @@ export default function SettingsDesktop() {
           useHeikinAshi: aiUseHeikinAshi,
           provider: aiProvider,
           model: aiModel,
+          thinkingLevel: aiThinkingLevel,
           apiKeys: aiApiKey,
         }),
       }).catch(() => {});
     }, 500);
-  }, [aiGuardEnabled, aiEntryGuardEnabled, aiReEntryGuardEnabled, aiAutoExitEnabled, aiCandlesCount, aiRecentCandlesCount, aiEntryBufferMaxCandles, aiExitBufferCandles, aiConsiderVolume, aiUseHeikinAshi, aiProvider, aiModel, aiApiKey]);
+  }, [aiGuardEnabled, aiEntryGuardEnabled, aiReEntryGuardEnabled, aiAutoExitEnabled, aiCandlesCount, aiRecentCandlesCount, aiEntryBufferMaxCandles, aiExitBufferCandles, aiConsiderVolume, aiUseHeikinAshi, aiProvider, aiModel, aiThinkingLevel, aiApiKey]);
 
   useEffect(() => { postAiSettings(); }, [postAiSettings]);
 
@@ -1019,7 +1046,7 @@ export default function SettingsDesktop() {
                         </div>
                         {aiProvider !== "local" && aiProvider !== "local_v2" && aiProvider !== "local_v3" && aiProvider !== "local_v4" && (
                           <a
-                            href={aiProvider === "claude" ? "https://console.anthropic.com/settings/keys" : aiProvider === "aicredits" ? "https://aicredits.in/dashboard/keys" : aiProvider === "indos" ? "https://indos.tech/keys" : "https://console.groq.com/keys"}
+                            href={aiProvider === "claude" ? "https://console.anthropic.com/settings/keys" : aiProvider === "aicredits" ? "https://aicredits.in/dashboard/keys" : aiProvider === "indos" ? "https://indos.tech/keys" : aiProvider === "sarvam" ? "https://indus.sarvam.ai" : "https://console.groq.com/keys"}
                             target="_blank"
                             rel="noreferrer"
                             className="text-xs underline font-semibold"
@@ -1036,9 +1063,11 @@ export default function SettingsDesktop() {
                           const groqModels = ["openai/gpt-oss-120b"];
                           const aicModels = ["deepseek/deepseek-chat", "anthropic/claude-haiku-4.5"];
                           const indosModels = ["gemini/gemini-3.5-flash-lite", "openrouter/meta-llama/llama-4-scout", "deepseek/deepseek-v4-flash"];
+                          const sarvamModels = ["sarvam-105b", "deepseekv4.1-flash-1017", "glm5.3-flash", "gemma4"];
                           if (p === "groq" && !groqModels.includes(aiModel)) patch.model = groqModels[0];
                           if (p === "aicredits" && !aicModels.includes(aiModel)) patch.model = aicModels[0];
                           if (p === "indos" && !indosModels.includes(aiModel)) patch.model = indosModels[0];
+                          if (p === "sarvam" && !sarvamModels.includes(aiModel)) patch.model = sarvamModels[0];
                           updateAiSettings(patch);
                         }}
                         className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
@@ -1048,6 +1077,7 @@ export default function SettingsDesktop() {
                         <option value="groq" style={{ background: "var(--theme-popup-bg)" }}>Groq (free)</option>
                         <option value="aicredits" style={{ background: "var(--theme-popup-bg)" }}>AI Credits (paid, INR)</option>
                         <option value="indos" style={{ background: "var(--theme-popup-bg)" }}>Indos (₹500 free credits)</option>
+                        <option value="sarvam" style={{ background: "var(--theme-popup-bg)" }}>Sarvam (₹100 free credits)</option>
                       </select>
                     </div>
 
@@ -1229,13 +1259,16 @@ export default function SettingsDesktop() {
                   {aiProvider === "groq" && (
                   <div className="pt-4">
                     <label className="block mb-1" style={labelStyle}>Groq Model</label>
-                    <select
-                      value={aiModel} onChange={(e) => updateAiSettings({ model: e.target.value })}
-                      className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
-                      style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
-                    >
-                      <option value="openai/gpt-oss-120b" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>GPT OSS 120B — highest quality (recommended)</option>
-                    </select>
+                    <div className="grid grid-cols-2 gap-3 items-center">
+                      <select
+                        value={aiModel} onChange={(e) => updateAiSettings({ model: e.target.value })}
+                        className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
+                        style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
+                      >
+                        <option value="openai/gpt-oss-120b" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>GPT OSS 120B — highest quality (recommended)</option>
+                      </select>
+                      <span className="text-xs font-bold leading-tight" style={{ color: "var(--theme-success, #16a34a)" }}>{modelCostNote(aiModel, aiProvider, aiThinkingLevel)}</span>
+                    </div>
                   </div>
                   )}
 
@@ -1243,14 +1276,17 @@ export default function SettingsDesktop() {
                   {aiProvider === "aicredits" && (
                   <div className="pt-4">
                     <label className="block mb-1" style={labelStyle}>AI Credits Model</label>
-                    <select
-                      value={aiModel} onChange={(e) => updateAiSettings({ model: e.target.value })}
-                      className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
-                      style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
-                    >
-                      <option value="deepseek/deepseek-chat" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>DeepSeek V3 — cheapest, recommended</option>
-                      <option value="anthropic/claude-haiku-4.5" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Claude Haiku 4.5 — premium</option>
-                    </select>
+                    <div className="grid grid-cols-2 gap-3 items-center">
+                      <select
+                        value={aiModel} onChange={(e) => updateAiSettings({ model: e.target.value })}
+                        className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
+                        style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
+                      >
+                        <option value="deepseek/deepseek-chat" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>DeepSeek V3 — cheapest, recommended</option>
+                        <option value="anthropic/claude-haiku-4.5" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Claude Haiku 4.5 — premium</option>
+                      </select>
+                      <span className="text-xs font-bold leading-tight" style={{ color: "var(--theme-success, #16a34a)" }}>{modelCostNote(aiModel, aiProvider, aiThinkingLevel)}</span>
+                    </div>
                   </div>
                   )}
 
@@ -1258,16 +1294,53 @@ export default function SettingsDesktop() {
                   {aiProvider === "indos" && (
                   <div className="pt-4">
                     <label className="block mb-1" style={labelStyle}>Indos Model</label>
-                    <select
-                      value={aiModel} onChange={(e) => updateAiSettings({ model: e.target.value })}
-                      className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
-                      style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
-                    >
-                      
-                      <option value="gemini/gemini-3.5-flash-lite" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Gemini 3.5 Flash Lite — recommended</option>
-                      <option value="openrouter/meta-llama/llama-4-scout" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Llama 4 Scout — lowest price</option>
-                      <option value="deepseek/deepseek-v4-flash" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>DeepSeek V4 Flash — best quality</option>
-                    </select>
+                    <div className="grid grid-cols-2 gap-3 items-center">
+                      <select
+                        value={aiModel} onChange={(e) => updateAiSettings({ model: e.target.value })}
+                        className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
+                        style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
+                      >
+                        <option value="gemini/gemini-3.5-flash-lite" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Gemini 3.5 Flash Lite — recommended</option>
+                        <option value="openrouter/meta-llama/llama-4-scout" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Llama 4 Scout — lowest price</option>
+                        <option value="deepseek/deepseek-v4-flash" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>DeepSeek V4 Flash — best quality</option>
+                      </select>
+                      <span className="text-xs font-bold leading-tight" style={{ color: "var(--theme-success, #16a34a)" }}>{modelCostNote(aiModel, aiProvider, aiThinkingLevel)}</span>
+                    </div>
+                  </div>
+                  )}
+
+                  {/* Sarvam Model dropdown */}
+                  {aiProvider === "sarvam" && (
+                  <div className="pt-4">
+                    <label className="block mb-1" style={labelStyle}>Sarvam Model</label>
+                    <div className="grid grid-cols-2 gap-3 items-center">
+                      <select
+                        value={aiModel} onChange={(e) => updateAiSettings({ model: e.target.value })}
+                        className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
+                        style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
+                      >
+                        <option value="sarvam-105b" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Sarvam 105B — flagship, cheapest</option>
+                        <option value="deepseekv4.1-flash-1017" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>DeepSeek V4.1 Flash — open-weight</option>
+                        <option value="glm5.3-flash" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>GLM 5.3 Flash — always reasons</option>
+                        <option value="gemma4" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Gemma 4 31B — vision capable</option>
+                      </select>
+                      <span className="text-xs font-bold leading-tight" style={{ color: "var(--theme-success, #16a34a)" }}>{modelCostNote(aiModel, aiProvider, aiThinkingLevel)}</span>
+                    </div>
+                    {/* Thinking level — sarvam models that support it */}
+                    {aiModel === "glm5.3-flash" ? (
+                      <p className="text-xs font-bold mt-2" style={{ color: "var(--theme-popup-label)" }}>This model always thinks (runs at low)</p>
+                    ) : (
+                      <div className="flex items-center gap-4 mt-2">
+                        <label className="flex items-center gap-1.5 text-xs font-bold cursor-pointer" style={{ color: "var(--theme-popup-text)" }}>
+                          <input type="radio" name="aiThinkingDesktop" checked={aiThinkingLevel !== "low"} onChange={() => updateAiSettings({ thinkingLevel: "off" })} />
+                          Thinking Off — cheapest
+                        </label>
+                        <label className="flex items-center gap-1.5 text-xs font-bold cursor-pointer" style={{ color: "var(--theme-popup-text)" }}>
+                          <input type="radio" name="aiThinkingDesktop" checked={aiThinkingLevel === "low"} onChange={() => updateAiSettings({ thinkingLevel: "low" })} />
+                          Thinking Low — better analysis
+                        </label>
+                      </div>
+                    )}
                   </div>
                   )}
 
@@ -1298,7 +1371,7 @@ export default function SettingsDesktop() {
                     <textarea
                       value={aiApiKey}
                       onChange={(e) => updateAiSettings({ apiKey: e.target.value })}
-                      placeholder={`Paste your ${aiProvider === "claude" ? "Claude" : aiProvider === "aicredits" ? "AI Credits" : aiProvider === "indos" ? "Indos" : "Groq"} API key(s) here — one per line`}
+                      placeholder={`Paste your ${aiProvider === "claude" ? "Claude" : aiProvider === "aicredits" ? "AI Credits" : aiProvider === "indos" ? "Indos" : aiProvider === "sarvam" ? "Sarvam" : "Groq"} API key(s) here — one per line`}
                       rows={3}
                       className="w-full px-3 py-2 rounded-lg text-xs resize-vertical"
                       style={{

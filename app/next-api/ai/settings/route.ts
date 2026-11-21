@@ -29,6 +29,7 @@ export async function POST(request: Request) {
       useHeikinAshi: body.useHeikinAshi !== false,
       provider: String(body.provider || "groq"),
       model: String(body.model || "openai/gpt-oss-20b"),
+      thinkingLevel: body.thinkingLevel === "low" ? "low" : "off",
       apiKeys,
     });
     if (wasEnabled && !Boolean(body.enabled)) {

@@ -45,6 +45,7 @@ export type AiGuardSettings = {
   useHeikinAshi: boolean;
   provider: string;
   model: string;
+  thinkingLevel: string;
   apiKeys: string[];
 };
 
@@ -90,6 +91,7 @@ const DEFAULT_SETTINGS: AiGuardSettings = {
   candlesCount: 90,
   provider: "local",
   model: "openai/gpt-oss-120b",
+  thinkingLevel: "off",
   recentCandlesCount: 30,
   entryBufferMaxCandles: 1,
   exitBufferCandles: 3,
@@ -224,6 +226,37 @@ const PROVIDERS: Record<string, ProviderConfig> = {
     }),
     parseContent: (data) => data?.choices?.[0]?.message?.content || "",
     providerName: "Indos",
+  },
+  sarvam: {
+    url: "https://api.sarvam.ai/v2/chat/completions",
+    model: "",
+    headers: (apiKey) => ({ "Content-Type": "application/json", Authorization: `Bearer ${apiKey}`, "api-subscription-key": apiKey }),
+    buildBody: (systemPrompt, userPrompt, maxTokens) => {
+      const m = aiGuardSettings.model || "sarvam-105b";
+      const body: Record<string, unknown> = {
+        model: m,
+        temperature: 0,
+        max_tokens: maxTokens,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      };
+      // Thinking burns output tokens — honor user's thinkingLevel ("off" | "low")
+      if (aiGuardSettings.thinkingLevel === "low") {
+        body.reasoning_effort = "low";
+      } else if (m === "sarvam-105b") {
+        body.reasoning_effort = null;
+      } else if (m.startsWith("deepseek")) {
+        body.reasoning_effort = "none";
+      } else if (m === "glm5.3-flash") {
+        body.reasoning_effort = "low"; // can't disable — cheapest allowed
+      }
+      // gemma4: omit — off by default
+      return body;
+    },
+    parseContent: (data) => data?.choices?.[0]?.message?.content || "",
+    providerName: "Sarvam",
   },
   claude: {
     url: ANTHROPIC_URL,

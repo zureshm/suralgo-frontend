@@ -237,6 +237,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
             useHeikinAshi: typeof data.useHeikinAshi === "boolean" ? data.useHeikinAshi : true,
             provider: typeof data.provider === "string" ? data.provider : "local",
             model: typeof data.model === "string" ? data.model : "openai/gpt-oss-120b",
+            thinkingLevel: data.thinkingLevel === "low" ? "low" : "off",
             apiKey: Array.isArray(data.apiKeys) ? data.apiKeys.join("\n") : (typeof data.apiKey === "string" ? data.apiKey : ""),
           });
           // Sync to localStorage as cache
@@ -329,11 +330,12 @@ export default function SettingsPopup({ open, onClose }: Props) {
           useHeikinAshi: aiUseHeikinAshi,
           provider: aiProvider,
           model: aiModel,
+          thinkingLevel: aiSettings.thinkingLevel,
           apiKeys: aiApiKey,
         }),
       }).catch(() => {});
     }, 500);
-  }, [aiGuardEnabled, aiEntryGuardEnabled, aiReEntryGuardEnabled, aiAutoExitEnabled, aiCandlesCount, aiRecentCandlesCount, aiEntryBufferMaxCandles, aiExitBufferCandles, aiConsiderVolume, aiUseHeikinAshi, aiProvider, aiModel, aiApiKey]);
+  }, [aiGuardEnabled, aiEntryGuardEnabled, aiReEntryGuardEnabled, aiAutoExitEnabled, aiCandlesCount, aiRecentCandlesCount, aiEntryBufferMaxCandles, aiExitBufferCandles, aiConsiderVolume, aiUseHeikinAshi, aiProvider, aiModel, aiSettings.thinkingLevel, aiApiKey]);
 
   useEffect(() => { postAiSettings(); }, [postAiSettings]);
 
@@ -1580,7 +1582,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
                       </div>
                       {aiProvider !== "local" && aiProvider !== "local_v2" && aiProvider !== "local_v3" && aiProvider !== "local_v4" && (
                         <a
-                          href={aiProvider === "claude" ? "https://console.anthropic.com/settings/keys" : aiProvider === "aicredits" ? "https://aicredits.in/dashboard/keys" : aiProvider === "indos" ? "https://indos.tech/keys" : "https://console.groq.com/keys"}
+                          href={aiProvider === "claude" ? "https://console.anthropic.com/settings/keys" : aiProvider === "aicredits" ? "https://aicredits.in/dashboard/keys" : aiProvider === "indos" ? "https://indos.tech/keys" : aiProvider === "sarvam" ? "https://indus.sarvam.ai" : "https://console.groq.com/keys"}
                           target="_blank"
                           rel="noreferrer"
                           className="text-xs underline font-semibold"
@@ -1599,9 +1601,11 @@ export default function SettingsPopup({ open, onClose }: Props) {
                         const groqModels = ["openai/gpt-oss-120b"];
                         const aicModels = ["deepseek/deepseek-chat", "anthropic/claude-haiku-4.5"];
                         const indosModels = ["gemini/gemini-3.5-flash-lite", "openrouter/meta-llama/llama-4-scout", "deepseek/deepseek-v4-flash"];
+                        const sarvamModels = ["sarvam-105b", "deepseekv4.1-flash-1017", "glm5.3-flash", "gemma4"];
                         if (p === "groq" && !groqModels.includes(aiModel)) patch.model = groqModels[0];
                         if (p === "aicredits" && !aicModels.includes(aiModel)) patch.model = aicModels[0];
                         if (p === "indos" && !indosModels.includes(aiModel)) patch.model = indosModels[0];
+                        if (p === "sarvam" && !sarvamModels.includes(aiModel)) patch.model = sarvamModels[0];
                         updateAiSettings(patch);
                       }}
                       className="w-full h-9 px-3 rounded-lg text-xs"
@@ -1616,6 +1620,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
                       <option value="groq" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Groq (free)</option>
                       <option value="aicredits" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>AI Credits (paid, INR)</option>
                       <option value="indos" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Indos (₹500 free credits)</option>
+                      <option value="sarvam" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Sarvam (₹100 free credits)</option>
                     </select>
                   </div>
 
@@ -1714,6 +1719,45 @@ export default function SettingsPopup({ open, onClose }: Props) {
                   </div>
                   )}
 
+                  {/* Sarvam Model dropdown */}
+                  {aiProvider === "sarvam" && (
+                  <div className="mb-3">
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-semibold" style={{ color: "var(--theme-popup-text)" }}>Sarvam Model</label>
+                    </div>
+                    <select
+                      value={aiModel}
+                      onChange={(e) => updateAiSettings({ model: e.target.value })}
+                      className="w-full h-9 px-3 rounded-lg text-xs"
+                      style={{
+                        background: "var(--theme-popup-field-bg)",
+                        color: "var(--theme-popup-text)",
+                        border: "1px solid var(--theme-popup-field-border)",
+                        outline: "none",
+                      }}
+                    >
+                      <option value="sarvam-105b" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Sarvam 105B — flagship, cheapest</option>
+                      <option value="deepseekv4.1-flash-1017" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>DeepSeek V4.1 Flash — open-weight</option>
+                      <option value="glm5.3-flash" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>GLM 5.3 Flash — always reasons</option>
+                      <option value="gemma4" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Gemma 4 31B — vision capable</option>
+                    </select>
+                    {aiModel === "glm5.3-flash" ? (
+                      <p className="text-xs font-medium mt-2" style={{ color: "var(--theme-popup-text)" }}>This model always thinks (runs at low)</p>
+                    ) : (
+                      <div className="flex items-center gap-4 mt-2">
+                        <label className="flex items-center gap-1.5 text-xs font-medium cursor-pointer" style={{ color: "var(--theme-popup-text)" }}>
+                          <input type="radio" name="aiThinkingPopup" checked={aiSettings.thinkingLevel !== "low"} onChange={() => updateAiSettings({ thinkingLevel: "off" })} />
+                          Thinking Off
+                        </label>
+                        <label className="flex items-center gap-1.5 text-xs font-medium cursor-pointer" style={{ color: "var(--theme-popup-text)" }}>
+                          <input type="radio" name="aiThinkingPopup" checked={aiSettings.thinkingLevel === "low"} onChange={() => updateAiSettings({ thinkingLevel: "low" })} />
+                          Thinking Low
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                  )}
+
                   {/* API Key input */}
                   {aiProvider !== "local" && aiProvider !== "local_v2" && aiProvider !== "local_v3" && aiProvider !== "local_v4" && (
                   <div>
@@ -1741,7 +1785,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
                     <textarea
                       value={aiApiKey}
                       onChange={(e) => updateAiSettings({ apiKey: e.target.value })}
-                      placeholder={`Paste your ${aiProvider === "claude" ? "Claude" : aiProvider === "aicredits" ? "AI Credits" : aiProvider === "indos" ? "Indos" : "Groq"} API key(s) here — one per line`}
+                      placeholder={`Paste your ${aiProvider === "claude" ? "Claude" : aiProvider === "aicredits" ? "AI Credits" : aiProvider === "indos" ? "Indos" : aiProvider === "sarvam" ? "Sarvam" : "Groq"} API key(s) here — one per line`}
                       rows={3}
                       className="w-full px-3 py-2 rounded-lg text-xs resize-vertical"
                       style={{
