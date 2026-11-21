@@ -1705,12 +1705,13 @@ export async function analyzeMarketRegime(
     addAiLog(`[ai-guard] ${symbol}: using API key #${keyIndex % (aiGuardSettings.apiKeys?.length || 1)}${useVolume ? " (with volume)" : ""}`);
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 30000);
+    const thinkingOn = aiGuardSettings.thinkingLevel === "low";
+    const timeout = setTimeout(() => controller.abort(), thinkingOn ? 60000 : 30000);
 
     const res = await fetch(config.url, {
       method: "POST",
       headers: config.headers(apiKey),
-      body: JSON.stringify(config.buildBody(systemPrompt, userPrompt, 4096)),
+      body: JSON.stringify(config.buildBody(systemPrompt, userPrompt, thinkingOn ? 8192 : 1024)),
       signal: controller.signal,
     });
 
