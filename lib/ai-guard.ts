@@ -245,9 +245,7 @@ const PROVIDERS: Record<string, ProviderConfig> = {
       // Thinking burns output tokens — honor user's thinkingLevel ("off" | "low")
       if (aiGuardSettings.thinkingLevel === "low") {
         body.reasoning_effort = "low";
-      } else if (m === "sarvam-105b") {
-        body.reasoning_effort = null;
-      } else if (m.startsWith("deepseek")) {
+      } else if (m === "sarvam-105b" || m.startsWith("deepseek")) {
         body.reasoning_effort = "none";
       } else if (m === "glm5.3-flash") {
         body.reasoning_effort = "low"; // can't disable — cheapest allowed
