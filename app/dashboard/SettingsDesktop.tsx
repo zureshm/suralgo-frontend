@@ -137,6 +137,8 @@ export default function SettingsDesktop() {
   const [watchdogTab, setWatchdogTab] = useState<"profit" | "negative">("profit");
   const [watchdogSlEnabled, setWatchdogSlEnabled] = useState(false);
   const [watchdogSlPoints, setWatchdogSlPoints] = useState(15);
+  const [watchdogAiSlEnabled, setWatchdogAiSlEnabled] = useState(false);
+  const [watchdogAiSlPoints, setWatchdogAiSlPoints] = useState(10);
   const watchdogLoadedRef = useRef(false);
   const watchdogDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -225,6 +227,8 @@ export default function SettingsDesktop() {
           }
           if (typeof data.watchdogSlEnabled === "boolean") setWatchdogSlEnabled(data.watchdogSlEnabled);
           if (typeof data.watchdogSlPoints === "number") setWatchdogSlPoints(data.watchdogSlPoints);
+          if (typeof data.watchdogAiSlEnabled === "boolean") setWatchdogAiSlEnabled(data.watchdogAiSlEnabled);
+          if (typeof data.watchdogAiSlPoints === "number") setWatchdogAiSlPoints(data.watchdogAiSlPoints);
           watchdogLoadedRef.current = true;
         }
       })
@@ -408,13 +412,15 @@ export default function SettingsDesktop() {
           watchdogCheckpoints,
           watchdogSlEnabled,
           watchdogSlPoints,
+          watchdogAiSlEnabled,
+          watchdogAiSlPoints,
         }),
       }).catch((err) => console.error("Failed to save watchdog settings:", err));
     }, 400);
     return () => {
       if (watchdogDebounceRef.current) clearTimeout(watchdogDebounceRef.current);
     };
-  }, [watchdogEnabled, watchdogCheckpoints, watchdogSlEnabled, watchdogSlPoints]);
+  }, [watchdogEnabled, watchdogCheckpoints, watchdogSlEnabled, watchdogSlPoints, watchdogAiSlEnabled, watchdogAiSlPoints]);
 
   // Test API key when it changes (or provider changes)
   const testAiConnection = useCallback(async () => {
@@ -749,7 +755,7 @@ export default function SettingsDesktop() {
                         border: `1px solid ${watchdogTab === "negative" ? "var(--theme-popup-border)" : "var(--theme-popup-field-border)"}`,
                       }}
                     >
-                      Negative Scenarios
+                      More Scenarios
                     </button>
                   </div>
 
@@ -896,6 +902,52 @@ export default function SettingsDesktop() {
                           When enabled, if LTP falls backwards by <span className="font-bold text-rose-400">{watchdogSlPoints} pts</span> below entry, Watchdog triggers an exit for that symbol.
                         </div>
                       </div>
+
+                      <div className="flex items-baseline gap-2 mb-4 mt-6">
+                        <span className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--theme-popup-text)" }}>SL Watch — AI Buffered Trigger</span>
+                        <span className="text-[11px]" style={{ color: "var(--theme-popup-label)" }}>Drop guard for BUYs fired from the AI buffer</span>
+                      </div>
+
+                      <div className="p-3 rounded-lg border border-white/5 space-y-3" style={{ background: "var(--theme-popup-bg)" }}>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-3">
+                            <span className="text-xs font-bold" style={{ color: "var(--theme-popup-text)", minWidth: "140px" }}>
+                              Buffer Watch
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <span className="text-xs font-bold text-rose-400">-</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={999}
+                                value={watchdogAiSlPoints}
+                                disabled={!watchdogEnabled}
+                                onChange={(e) => setWatchdogAiSlPoints(Math.max(0, Number(e.target.value) || 0))}
+                                className="w-16 h-8 px-2 border rounded text-center text-sm font-semibold focus:outline-none"
+                                style={{ background: "var(--theme-popup-field-bg)", color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
+                              />
+                              <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>pts</span>
+                            </div>
+                          </div>
+
+                          <label className="flex items-center gap-2 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={watchdogAiSlEnabled}
+                              disabled={!watchdogEnabled}
+                              onChange={(e) => setWatchdogAiSlEnabled(e.target.checked)}
+                              className="h-4 w-4 accent-rose-500 cursor-pointer rounded"
+                            />
+                            <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                              Enable Buffer Watch
+                            </span>
+                          </label>
+                        </div>
+
+                        <div className="text-[11px] pt-2 border-t border-white/5" style={{ color: "var(--theme-popup-label)" }}>
+                          Applies only to BUYs fired from the AI buffer. Watchdog watches the entry candle and the next candle: quiet for the first 20s of each, then exits if LTP drops <span className="font-bold text-rose-400">{watchdogAiSlPoints} pts</span> below the buy price. Watch ends after 2 candles.
+                        </div>
+                      </div>
                     </>
                   )}
                   </>
@@ -1020,67 +1072,6 @@ export default function SettingsDesktop() {
 
                 {aiGuardEnabled && (
                   <div className="space-y-6 pt-4 border-t border-black/5">
-                    {/* AI Provider */}
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <div className="relative flex items-center gap-1.5">
-                          <label style={labelStyle}>Provider</label>
-                          <button
-                            type="button"
-                            onClick={() => setIsProviderInfoOpen((prev) => !prev)}
-                            className="flex h-5 w-5 items-center justify-center rounded-full border text-gray-500 hover:text-gray-700"
-                            style={{ borderColor: "var(--theme-popup-field-border)" }}
-                            aria-label="AI Provider info"
-                          >
-                            <HelpCircle className="h-3 w-3" />
-                          </button>
-                          {isProviderInfoOpen && (
-                            <div
-                              data-tooltip
-                              className="absolute left-0 top-7 w-60 rounded-md p-2 shadow-lg"
-                              style={{ zIndex: 9, background: "rgba(0,0,0,0.8)", color: "#fff", fontSize: "11px", lineHeight: "18px" }}
-                            >
-                              Local V1/V2: free rule-based engines, no API key needed. Groq is free and fast. Claude Haiku is paid but offers strong reasoning quality.
-                            </div>
-                          )}
-                        </div>
-                        {aiProvider !== "local" && aiProvider !== "local_v2" && aiProvider !== "local_v3" && aiProvider !== "local_v4" && (
-                          <a
-                            href={aiProvider === "claude" ? "https://console.anthropic.com/settings/keys" : aiProvider === "aicredits" ? "https://aicredits.in/dashboard/keys" : aiProvider === "indos" ? "https://indos.tech/keys" : aiProvider === "sarvam" ? "https://indus.sarvam.ai" : "https://console.groq.com/keys"}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-xs underline font-semibold"
-                            style={{ color: "var(--theme-accent-gold, var(--theme-popup-border))" }}
-                          >
-                            Get API key ↗
-                          </a>
-                        )}
-                      </div>
-                      <select
-                        value={isLocalEngine ? "local" : aiProvider} onChange={(e) => {
-                          const p = e.target.value;
-                          const patch: { provider: string; model?: string } = { provider: p === "local" && isLocalEngine ? aiProvider : p };
-                          const groqModels = ["openai/gpt-oss-120b"];
-                          const aicModels = ["deepseek/deepseek-chat", "anthropic/claude-haiku-4.5"];
-                          const indosModels = ["gemini/gemini-3.5-flash-lite", "openrouter/meta-llama/llama-4-scout", "deepseek/deepseek-v4-flash"];
-                          const sarvamModels = ["sarvam-105b", "deepseekv4.1-flash-1017", "glm5.3-flash", "gemma4"];
-                          if (p === "groq" && !groqModels.includes(aiModel)) patch.model = groqModels[0];
-                          if (p === "aicredits" && !aicModels.includes(aiModel)) patch.model = aicModels[0];
-                          if (p === "indos" && !indosModels.includes(aiModel)) patch.model = indosModels[0];
-                          if (p === "sarvam" && !sarvamModels.includes(aiModel)) patch.model = sarvamModels[0];
-                          updateAiSettings(patch);
-                        }}
-                        className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
-                        style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
-                      >
-                        <option value="local" style={{ background: "var(--theme-popup-bg)" }}>Dinkan (Local)</option>
-                        <option value="groq" style={{ background: "var(--theme-popup-bg)" }}>Groq (free)</option>
-                        <option value="aicredits" style={{ background: "var(--theme-popup-bg)" }}>AI Credits (paid, INR)</option>
-                        <option value="indos" style={{ background: "var(--theme-popup-bg)" }}>Indos (₹500 free credits)</option>
-                        <option value="sarvam" style={{ background: "var(--theme-popup-bg)" }}>Sarvam (₹100 free credits)</option>
-                      </select>
-                    </div>
-
                     {/* Primary AI Switches */}
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-black/5">
                       <div className="flex items-center justify-start gap-3">
@@ -1236,6 +1227,67 @@ export default function SettingsDesktop() {
                         </div>
                       </div>
                     )}
+                  </div>
+
+                  {/* AI Provider */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <div className="relative flex items-center gap-1.5">
+                        <label style={labelStyle}>Provider</label>
+                        <button
+                          type="button"
+                          onClick={() => setIsProviderInfoOpen((prev) => !prev)}
+                          className="flex h-5 w-5 items-center justify-center rounded-full border text-gray-500 hover:text-gray-700"
+                          style={{ borderColor: "var(--theme-popup-field-border)" }}
+                          aria-label="AI Provider info"
+                        >
+                          <HelpCircle className="h-3 w-3" />
+                        </button>
+                        {isProviderInfoOpen && (
+                          <div
+                            data-tooltip
+                            className="absolute left-0 top-7 w-60 rounded-md p-2 shadow-lg"
+                            style={{ zIndex: 9, background: "rgba(0,0,0,0.8)", color: "#fff", fontSize: "11px", lineHeight: "18px" }}
+                          >
+                            Local V1/V2: free rule-based engines, no API key needed. Groq is free and fast. Claude Haiku is paid but offers strong reasoning quality.
+                          </div>
+                        )}
+                      </div>
+                      {aiProvider !== "local" && aiProvider !== "local_v2" && aiProvider !== "local_v3" && aiProvider !== "local_v4" && (
+                        <a
+                          href={aiProvider === "claude" ? "https://console.anthropic.com/settings/keys" : aiProvider === "aicredits" ? "https://aicredits.in/dashboard/keys" : aiProvider === "indos" ? "https://indos.tech/keys" : aiProvider === "sarvam" ? "https://indus.sarvam.ai" : "https://console.groq.com/keys"}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs underline font-semibold"
+                          style={{ color: "var(--theme-accent-gold, var(--theme-popup-border))" }}
+                        >
+                          Get API key ↗
+                        </a>
+                      )}
+                    </div>
+                    <select
+                      value={isLocalEngine ? "local" : aiProvider} onChange={(e) => {
+                        const p = e.target.value;
+                        const patch: { provider: string; model?: string } = { provider: p === "local" && isLocalEngine ? aiProvider : p };
+                        const groqModels = ["openai/gpt-oss-120b"];
+                        const aicModels = ["deepseek/deepseek-chat", "anthropic/claude-haiku-4.5"];
+                        const indosModels = ["gemini/gemini-3.5-flash-lite", "openrouter/meta-llama/llama-4-scout", "deepseek/deepseek-v4-flash"];
+                        const sarvamModels = ["sarvam-105b", "deepseekv4.1-flash-1017", "glm5.3-flash", "gemma4"];
+                        if (p === "groq" && !groqModels.includes(aiModel)) patch.model = groqModels[0];
+                        if (p === "aicredits" && !aicModels.includes(aiModel)) patch.model = aicModels[0];
+                        if (p === "indos" && !indosModels.includes(aiModel)) patch.model = indosModels[0];
+                        if (p === "sarvam" && !sarvamModels.includes(aiModel)) patch.model = sarvamModels[0];
+                        updateAiSettings(patch);
+                      }}
+                      className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
+                      style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
+                    >
+                      <option value="local" style={{ background: "var(--theme-popup-bg)" }}>Dinkan (Local)</option>
+                      <option value="groq" style={{ background: "var(--theme-popup-bg)" }}>Groq (free)</option>
+                      <option value="aicredits" style={{ background: "var(--theme-popup-bg)" }}>AI Credits (paid, INR)</option>
+                      <option value="indos" style={{ background: "var(--theme-popup-bg)" }}>Indos (₹500 free credits)</option>
+                      <option value="sarvam" style={{ background: "var(--theme-popup-bg)" }}>Sarvam (₹100 free credits)</option>
+                    </select>
                   </div>
 
                   {/* Dinkan Model dropdown */}

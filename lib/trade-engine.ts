@@ -582,6 +582,8 @@ export interface WatchdogSettings {
   watchdogCheckpoints: WatchdogCheckpoint[];
   watchdogSlEnabled: boolean;
   watchdogSlPoints: number;
+  watchdogAiSlEnabled: boolean;
+  watchdogAiSlPoints: number;
 }
 
 const DEFAULT_WATCHDOG_CHECKPOINTS: WatchdogCheckpoint[] = [
@@ -601,6 +603,12 @@ let watchdogEnabled = false;
 let watchdogCheckpoints: WatchdogCheckpoint[] = JSON.parse(JSON.stringify(DEFAULT_WATCHDOG_CHECKPOINTS));
 let watchdogSlEnabled = false;
 let watchdogSlPoints = 15;
+let watchdogAiSlEnabled = false;
+let watchdogAiSlPoints = 10;
+
+// Symbols whose active position was filled via an AI buffer fire — value is the fill time (epoch ms).
+// The AI-buffer SL watch arms only for the entry candle + next candle, then self-expires.
+const aiBufferedEntryWatch: Record<string, number | undefined> = {};
 
 export function getWatchdogSettings(): WatchdogSettings {
   return {
@@ -608,6 +616,8 @@ export function getWatchdogSettings(): WatchdogSettings {
     watchdogCheckpoints: JSON.parse(JSON.stringify(watchdogCheckpoints)),
     watchdogSlEnabled,
     watchdogSlPoints,
+    watchdogAiSlEnabled,
+    watchdogAiSlPoints,
   };
 }
 
@@ -620,6 +630,12 @@ export function setWatchdogSettings(settings: Partial<WatchdogSettings>) {
   }
   if (typeof settings.watchdogSlPoints === "number" && Number.isFinite(settings.watchdogSlPoints)) {
     watchdogSlPoints = Math.max(0, settings.watchdogSlPoints);
+  }
+  if (typeof settings.watchdogAiSlEnabled === "boolean") {
+    watchdogAiSlEnabled = settings.watchdogAiSlEnabled;
+  }
+  if (typeof settings.watchdogAiSlPoints === "number" && Number.isFinite(settings.watchdogAiSlPoints)) {
+    watchdogAiSlPoints = Math.max(0, settings.watchdogAiSlPoints);
   }
   if (Array.isArray(settings.watchdogCheckpoints)) {
     watchdogCheckpoints = settings.watchdogCheckpoints.slice(0, DEFAULT_WATCHDOG_CHECKPOINTS.length).map((cp, idx) => ({
@@ -1008,6 +1024,8 @@ function loadState() {
       if (typeof data.watchdogEnabled === "boolean") watchdogEnabled = data.watchdogEnabled;
       if (typeof data.watchdogSlEnabled === "boolean") watchdogSlEnabled = data.watchdogSlEnabled;
       if (typeof data.watchdogSlPoints === "number" && Number.isFinite(data.watchdogSlPoints)) watchdogSlPoints = Math.max(0, data.watchdogSlPoints);
+      if (typeof data.watchdogAiSlEnabled === "boolean") watchdogAiSlEnabled = data.watchdogAiSlEnabled;
+      if (typeof data.watchdogAiSlPoints === "number" && Number.isFinite(data.watchdogAiSlPoints)) watchdogAiSlPoints = Math.max(0, data.watchdogAiSlPoints);
       if (Array.isArray(data.watchdogCheckpoints)) {
         watchdogCheckpoints = data.watchdogCheckpoints.slice(0, DEFAULT_WATCHDOG_CHECKPOINTS.length).map((cp: { points?: unknown; breakBelow?: unknown; trailing?: unknown }, idx: number) => ({
           points: typeof cp.points === "number" ? cp.points : (DEFAULT_WATCHDOG_CHECKPOINTS[idx]?.points ?? 0),
@@ -1094,6 +1112,8 @@ function persistState() {
       watchdogCheckpoints,
       watchdogSlEnabled,
       watchdogSlPoints,
+      watchdogAiSlEnabled,
+      watchdogAiSlPoints,
 
       niftySignalBinding,
 
@@ -2359,6 +2379,7 @@ function handleStrategySignal(signal: any) {
             } else if (activeTrade2 && !activeTrade2.inPosition) {
               updateActiveTradeBuy(signalSymbol, entryPrice, fireLog);
             }
+            aiBufferedEntryWatch[signalSymbol] = Date.now();
             delete pendingBuyBuffer[signalSymbol];
             clearWaitingAiSuggestion(signalSymbol);
             setPendingSkippedBuy(signalSymbol, false);
@@ -3249,6 +3270,34 @@ function handleLtpMonitoring(ltpMap: Record<string, number>, marketTime?: string
             `WATCHDOG SL exit triggered for ₹${exitPrice.toFixed(2)} (dropped ${Math.abs(currentGain).toFixed(2)} pts backwards from entry ₹${entry.toFixed(2)}, SL trigger: -${watchdogSlPoints} pts) at ${currentTime} (LTP)`
           );
           continue;
+        }
+      }
+
+      // ── More Scenarios: AI Buffered Entry SL Watch ──
+      // Only for positions filled via an AI buffer fire. Watch window = the
+      // entry candle + the next candle (1-min candles align to wall-clock
+      // minutes). First 20s of each candle is watch-only; afterwards a drop
+      // of watchdogAiSlPoints below the buy price triggers an immediate exit.
+      const aiWatchAt = aiBufferedEntryWatch[trade.symbol];
+      if (aiWatchAt && watchdogAiSlEnabled && watchdogAiSlPoints > 0) {
+        const nowMs = Date.now();
+        const candlesSinceEntry = Math.floor(nowMs / 60000) - Math.floor(aiWatchAt / 60000);
+        if (candlesSinceEntry >= 2) {
+          delete aiBufferedEntryWatch[trade.symbol];
+        } else {
+          const secIntoCandle = (nowMs % 60000) / 1000;
+          if (secIntoCandle >= 20 && currentGain <= -watchdogAiSlPoints) {
+            const exitPrice = ltp;
+            triggeredPositions.add(positionKey);
+            trailingArmedPositions.delete(positionKey);
+            delete aiBufferedEntryWatch[trade.symbol];
+            completeCycleWithoutExit(
+              trade.symbol,
+              String(exitPrice),
+              `WATCHDOG AI-buffer exit triggered for ₹${exitPrice.toFixed(2)} (dropped ${Math.abs(currentGain).toFixed(2)} pts from buffered entry ₹${entry.toFixed(2)}, watch trigger: -${watchdogAiSlPoints} pts) at ${currentTime} (LTP)`
+            );
+            continue;
+          }
         }
       }
 

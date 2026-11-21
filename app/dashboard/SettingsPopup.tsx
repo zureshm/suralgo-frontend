@@ -121,6 +121,8 @@ export default function SettingsPopup({ open, onClose }: Props) {
   const [watchdogTab, setWatchdogTab] = useState<"profit" | "negative">("profit");
   const [watchdogSlEnabled, setWatchdogSlEnabled] = useState(false);
   const [watchdogSlPoints, setWatchdogSlPoints] = useState(15);
+  const [watchdogAiSlEnabled, setWatchdogAiSlEnabled] = useState(false);
+  const [watchdogAiSlPoints, setWatchdogAiSlPoints] = useState(10);
   const watchdogLoadedRef = useRef(false);
   const watchdogDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -212,6 +214,8 @@ export default function SettingsPopup({ open, onClose }: Props) {
           }
           if (typeof data.watchdogSlEnabled === "boolean") setWatchdogSlEnabled(data.watchdogSlEnabled);
           if (typeof data.watchdogSlPoints === "number") setWatchdogSlPoints(data.watchdogSlPoints);
+          if (typeof data.watchdogAiSlEnabled === "boolean") setWatchdogAiSlEnabled(data.watchdogAiSlEnabled);
+          if (typeof data.watchdogAiSlPoints === "number") setWatchdogAiSlPoints(data.watchdogAiSlPoints);
           watchdogLoadedRef.current = true;
         }
       })
@@ -373,13 +377,15 @@ export default function SettingsPopup({ open, onClose }: Props) {
           watchdogCheckpoints,
           watchdogSlEnabled,
           watchdogSlPoints,
+          watchdogAiSlEnabled,
+          watchdogAiSlPoints,
         }),
       }).catch((err) => console.error("Failed to save watchdog settings:", err));
     }, 300);
     return () => {
       if (watchdogDebounceRef.current) clearTimeout(watchdogDebounceRef.current);
     };
-  }, [watchdogEnabled, watchdogCheckpoints, watchdogSlEnabled, watchdogSlPoints]);
+  }, [watchdogEnabled, watchdogCheckpoints, watchdogSlEnabled, watchdogSlPoints, watchdogAiSlEnabled, watchdogAiSlPoints]);
 
   // Test API key when it changes (or provider changes)
   const testAiConnection = useCallback(async () => {
@@ -1068,6 +1074,60 @@ export default function SettingsPopup({ open, onClose }: Props) {
 
                     <div className="text-[10px] pt-1 border-t border-white/5" style={{ color: "var(--theme-popup-label)" }}>
                       When enabled, triggers exit if LTP drops backwards by {watchdogSlPoints} pts below entry.
+                    </div>
+                  </div>
+
+                  <div className="flex items-baseline gap-2 mt-3 mb-3">
+                    <span className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--theme-popup-text)" }}>SL Watch — AI Buffered Trigger</span>
+                    <span className="text-[11px]" style={{ color: "var(--theme-popup-label)" }}>Drop guard for AI buffer BUYs</span>
+                  </div>
+
+                  <div
+                    className="p-2.5 rounded-lg border flex flex-col gap-2.5"
+                    style={{
+                      background: "var(--theme-popup-field-bg)",
+                      borderColor: "var(--theme-popup-field-border)",
+                    }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold" style={{ color: "var(--theme-popup-text)" }}>
+                        Buffer Watch
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs font-bold text-rose-400">-</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={999}
+                          value={watchdogAiSlPoints}
+                          disabled={!watchdogEnabled}
+                          onChange={(e) => setWatchdogAiSlPoints(Math.max(0, Number(e.target.value) || 0))}
+                          className="w-16 h-7 px-1 border rounded text-center text-xs font-semibold focus:outline-none"
+                          style={{
+                            background: "var(--theme-popup-bg)",
+                            color: "var(--theme-popup-text)",
+                            borderColor: "var(--theme-popup-field-border)",
+                          }}
+                        />
+                        <span className="text-[10px]" style={{ color: "var(--theme-popup-label)" }}>pts</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1 border-t border-white/5">
+                      <span className="text-[11px]" style={{ color: "var(--theme-popup-label)" }}>
+                        Enable Buffer Watch
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={watchdogAiSlEnabled}
+                        disabled={!watchdogEnabled}
+                        onChange={(e) => setWatchdogAiSlEnabled(e.target.checked)}
+                        className="h-4 w-4 accent-rose-500 cursor-pointer rounded"
+                      />
+                    </div>
+
+                    <div className="text-[10px] pt-1 border-t border-white/5" style={{ color: "var(--theme-popup-label)" }}>
+                      Watches the entry candle + next candle: quiet first 20s of each, then exits if LTP drops {watchdogAiSlPoints} pts below the buy price. Watch ends after 2 candles.
                     </div>
                   </div>
                 </>
