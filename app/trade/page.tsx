@@ -1666,7 +1666,7 @@ export default function TradePage() {
             >
               <option value="Select Preset"  hidden>Select Preset</option>
               <option value="high">High Target</option>
-              <option value="low_target">Low Target</option>
+              <option value="breakout_target">Breakout Target</option>
               <option value="low_scalp">Low Scalp</option>
               <option value="nifty_default">Nifty Default</option>
               <option value="sensex_default">Sensex Default</option>
