@@ -31,7 +31,7 @@ export function AutoTriggerRow({
     return "120";
   });
   const [isSet, setIsSet] = useState(serverSet);
-  const [mode, setMode] = useState<"on" | "below">(autoTriggerBuyMode === "below" ? "below" : "on");
+  const [mode, setMode] = useState<"on" | "below">(autoTriggerBuyMode === "on" ? "on" : "below");
 
   // Sync if server state changes (e.g. set/reset on another device, or cleared after trigger firing)
   const [prevServer, setPrevServer] = useState({ price: autoTriggerBuyPrice, mode: autoTriggerBuyMode });
@@ -41,7 +41,7 @@ export function AutoTriggerRow({
       setValue(String(autoTriggerBuyPrice));
       setIsSet(true);
       setIsVirgin(false);
-      setMode(autoTriggerBuyMode === "below" ? "below" : "on");
+      setMode(autoTriggerBuyMode === "on" ? "on" : "below");
     } else if (autoTriggerBuyPrice === undefined) {
       setIsSet(false);
     }

@@ -2603,7 +2603,7 @@ function handleStrategySignal(signal: any) {
 
     setPendingSkippedBuy(signalSymbol, false);
 
-    completeActiveTrade(activeForSymbol.symbol, String(latestClose ?? ""), "REEXIT triggered for ₹" + String(latestClose ?? "") + " at " + fmtTime(signal.lastCandleTime));
+    completeCycleWithoutExit(activeForSymbol.symbol, String(latestClose ?? ""), "REEXIT triggered for ₹" + String(latestClose ?? "") + " at " + fmtTime(signal.lastCandleTime));
 
     updateLastSellCandleTime(activeForSymbol.symbol, signal.lastCandleTime);
 
@@ -3823,7 +3823,7 @@ async function tick() {
 
             // Check waiting trades
             const waiting = waitingTrades.find((t) => t.symbol === p.symbol && t.autoTriggerBuyPrice != null);
-            const waitingMode = waiting?.autoTriggerBuyMode ?? "on";
+            const waitingMode = waiting?.autoTriggerBuyMode ?? "below";
             if (waiting && waiting.autoTriggerBuyPrice != null && (waitingMode === "below" ? currentLtp <= waiting.autoTriggerBuyPrice : currentLtp >= waiting.autoTriggerBuyPrice)) {
               const targetPrice = waiting.autoTriggerBuyPrice;
               delete waiting.autoTriggerBuyPrice;
@@ -3841,7 +3841,7 @@ async function tick() {
 
             // Check active trades (between cycles / not in position)
             const active = activeTrades.find((t) => t.symbol === p.symbol && t.status === "ACTIVE" && !t.inPosition && t.autoTriggerBuyPrice != null);
-            const activeMode = active?.autoTriggerBuyMode ?? "on";
+            const activeMode = active?.autoTriggerBuyMode ?? "below";
             if (active && active.autoTriggerBuyPrice != null && (activeMode === "below" ? currentLtp <= active.autoTriggerBuyPrice : currentLtp >= active.autoTriggerBuyPrice)) {
               const targetPrice = active.autoTriggerBuyPrice;
               delete active.autoTriggerBuyPrice;

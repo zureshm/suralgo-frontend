@@ -120,7 +120,7 @@ export default function ActiveTrade({
   onCancelWaiting,
 }: Props) {
   const [mounted, setMounted] = useState(false);
-  const { removeTradeAndFreeSymbol, forceBuyEnabled, desktopViewEnabled, initializedSymbols, symbolHistoryStatus, aiSuggestions, aiGuardActive, aiRegime, aiSymbolEnabled, niftySignalBindings } = useTradeStore();
+  const { removeTradeAndFreeSymbol, forceBuyEnabled, initializedSymbols, symbolHistoryStatus, aiSuggestions, aiGuardActive, aiRegime, aiSymbolEnabled, niftySignalBindings } = useTradeStore();
 
   // Track pending force-buy / end-cycle requests per symbol
   const [pendingAction, setPendingAction] = useState<Record<string, "force-buy" | "end-cycle">>({});
@@ -377,7 +377,7 @@ export default function ActiveTrade({
                   }}>
                     <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
                       <AlertTriangle className="w-4 h-4" style={{ color: themeColor, flexShrink: 0, marginTop: "1px" }} />
-                      <div style={{ flex: 1, fontSize: "12px", lineHeight: "16px" }}>
+                      <div style={{ flex: 1, minWidth: 0, fontSize: "12px", lineHeight: "16px", overflowWrap: "anywhere", wordBreak: "break-word" }}>
                         <span style={{ fontWeight: 600, color: themeColor }}>{label}</span>
                         <span style={{ color: "var(--theme-text-gray-500)", marginLeft: "6px" }}>— {suggestion.reason} ({suggestion.confidence}%)</span>
                       </div>
@@ -511,7 +511,7 @@ export default function ActiveTrade({
                 </div>
               )}
 
-              {forceBuyEnabled && !desktopViewEnabled && (
+              {forceBuyEnabled && (
                 <div style={{
                   display: "flex", flexDirection: "column", alignItems: "center", gap: 10,
                   marginTop: 10, padding: "10px 12px", borderRadius: 10,
@@ -841,7 +841,7 @@ export default function ActiveTrade({
                       </button>
                       <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
                         <AlertTriangle className="w-4 h-4" style={{ color: themeColor, flexShrink: 0, marginTop: "1px" }} />
-                        <div style={{ flex: 1, fontSize: "12px", lineHeight: "16px" }}>
+                        <div style={{ flex: 1, minWidth: 0, fontSize: "12px", lineHeight: "16px", overflowWrap: "anywhere", wordBreak: "break-word" }}>
                           <span style={{ fontWeight: 600, color: themeColor }}>{label}</span>
                           <span style={{ color: "var(--theme-text-gray-500)", marginLeft: "6px" }}>— {suggestion.reason} ({suggestion.confidence}%)</span>
                         </div>
@@ -850,7 +850,7 @@ export default function ActiveTrade({
                   );
                 })()}
 
-                {forceBuyEnabled && !desktopViewEnabled && (
+                {forceBuyEnabled && (
                   <div style={{
                     display: "flex", justifyContent: "center",
                     marginTop: 10, padding: "10px 12px", borderRadius: 10,

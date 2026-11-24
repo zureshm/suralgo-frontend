@@ -383,7 +383,7 @@ export default function ActiveTradesDesktop({
                   }}>
                     <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
                       <AlertTriangle className="w-4 h-4" style={{ color: themeColor, flexShrink: 0, marginTop: "1px" }} />
-                      <div style={{ flex: 1, fontSize: "12px", lineHeight: "16px" }}>
+                      <div style={{ flex: 1, minWidth: 0, fontSize: "12px", lineHeight: "16px", overflowWrap: "anywhere", wordBreak: "break-word" }}>
                         <span style={{ fontWeight: 600, color: themeColor }}>{label}</span>
                         <span style={{ color: "var(--theme-text-gray-500)", marginLeft: "6px" }}>— {suggestion.reason} ({suggestion.confidence}%)</span>
                       </div>
@@ -843,7 +843,7 @@ export default function ActiveTradesDesktop({
                       </button>
                       <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
                         <AlertTriangle className="w-4 h-4" style={{ color: themeColor, flexShrink: 0, marginTop: "1px" }} />
-                        <div style={{ flex: 1, fontSize: "12px", lineHeight: "16px" }}>
+                        <div style={{ flex: 1, minWidth: 0, fontSize: "12px", lineHeight: "16px", overflowWrap: "anywhere", wordBreak: "break-word" }}>
                           <span style={{ fontWeight: 600, color: themeColor }}>{label}</span>
                           <span style={{ color: "var(--theme-text-gray-500)", marginLeft: "6px" }}>— {suggestion.reason} ({suggestion.confidence}%)</span>
                         </div>
