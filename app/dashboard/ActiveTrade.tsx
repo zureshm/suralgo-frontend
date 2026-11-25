@@ -64,47 +64,29 @@ type Props = {
 };
 
 function renderSymbolWithBadge(symbol: string) {
+  const badgeStyle = (bg: string) => ({
+    backgroundColor: bg,
+    color: "#ffffff",
+    padding: "1px 4px",
+    borderRadius: 3,
+    fontWeight: 700,
+    marginLeft: 2,
+    display: "inline-block",
+    lineHeight: 1.1,
+  });
   if (symbol.endsWith("CE")) {
-    const prefix = symbol.slice(0, -2);
     return (
       <span>
-        {prefix}
-        <span
-          style={{
-            backgroundColor: "#16a34a",
-            color: "#ffffff",
-            padding: "1px 4px",
-            borderRadius: 3,
-            fontWeight: 700,
-            marginLeft: 2,
-            display: "inline-block",
-            lineHeight: 1.1,
-          }}
-        >
-          CE
-        </span>
+        <span style={{ color: "#16a34a" }}>{symbol.slice(0, -2)}</span>
+        <span style={badgeStyle("#16a34a")}>CE</span>
       </span>
     );
   }
   if (symbol.endsWith("PE")) {
-    const prefix = symbol.slice(0, -2);
     return (
       <span>
-        {prefix}
-        <span
-          style={{
-            backgroundColor: "#dc2626",
-            color: "#ffffff",
-            padding: "1px 4px",
-            borderRadius: 3,
-            fontWeight: 700,
-            marginLeft: 2,
-            display: "inline-block",
-            lineHeight: 1.1,
-          }}
-        >
-          PE
-        </span>
+        <span style={{ color: "#dc2626" }}>{symbol.slice(0, -2)}</span>
+        <span style={badgeStyle("#dc2626")}>PE</span>
       </span>
     );
   }

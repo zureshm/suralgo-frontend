@@ -1411,7 +1411,12 @@ function activateWaitingTrade(symbol: string, entryPrice: string, logLine: strin
   // New entry — reset the logged SL floor so the new cycle's level is logged.
   delete lastLoggedSlLevel[symbol];
 
-
+  // Purge stale position keys — a re-entry at the same price would otherwise
+  // inherit the previous cycle's triggered dedup mark and skip all exits.
+  const newPositionKey = `${symbol}-${entryPrice}`;
+  triggeredPositions.delete(newPositionKey);
+  armedPositions.delete(newPositionKey);
+  trailingArmedPositions.delete(newPositionKey);
 
   const newActive: ActiveTrade = {
 
@@ -1929,6 +1934,13 @@ function updateActiveTradeBuy(symbol: string, entryPrice: string, logLine: strin
 
   // New entry — reset the logged SL floor so the new cycle's level is logged.
   delete lastLoggedSlLevel[symbol];
+
+  // Purge stale position keys — a re-entry at the same price would otherwise
+  // inherit the previous cycle's triggered dedup mark and skip all exits.
+  const newPositionKey = `${symbol}-${entryPrice}`;
+  triggeredPositions.delete(newPositionKey);
+  armedPositions.delete(newPositionKey);
+  trailingArmedPositions.delete(newPositionKey);
 
   const matchedTrade = activeTrades.find((t) => t.symbol === symbol && t.status === "ACTIVE");
 
