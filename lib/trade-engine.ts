@@ -4082,10 +4082,13 @@ export async function forceBuyWaitingTrade(symbol: string) {
   const trade = waitingTrades.find((t) => t.symbol === symbol);
   if (!trade) return;
 
-  // Fetch current LTP
-  let entryPrice = "0";
-  try {
-    const res = await fetch(`${API_URL}/prices?symbols=${encodeURIComponent(symbol)}`);
+  // Prefer the engine's live LTP — the network fetch is only a fallback and
+  // is time-boxed so a dead feed server can't leave the request hanging.
+  let entryPrice = Number.isFinite(latestKnownLtp[symbol]) && latestKnownLtp[symbol] > 0
+    ? String(latestKnownLtp[symbol])
+    : "0";
+  if (entryPrice === "0") try {
+    const res = await fetch(`${API_URL}/prices?symbols=${encodeURIComponent(symbol)}`, { signal: AbortSignal.timeout(3000) });
     const prices = await res.json();
     if (Array.isArray(prices) && prices.length > 0 && prices[0]?.ltp) {
       entryPrice = String(prices[0].ltp);
@@ -4109,9 +4112,11 @@ export async function forceBuyActiveTrade(symbol: string) {
   const trade = activeTrades.find((t) => t.symbol === symbol && t.status === "ACTIVE" && !t.inPosition);
   if (!trade) return;
 
-  let entryPrice = "0";
-  try {
-    const res = await fetch(`${API_URL}/prices?symbols=${encodeURIComponent(symbol)}`);
+  let entryPrice = Number.isFinite(latestKnownLtp[symbol]) && latestKnownLtp[symbol] > 0
+    ? String(latestKnownLtp[symbol])
+    : "0";
+  if (entryPrice === "0") try {
+    const res = await fetch(`${API_URL}/prices?symbols=${encodeURIComponent(symbol)}`, { signal: AbortSignal.timeout(3000) });
     const prices = await res.json();
     if (Array.isArray(prices) && prices.length > 0 && prices[0]?.ltp) {
       entryPrice = String(prices[0].ltp);
@@ -4135,9 +4140,11 @@ export async function manualEndCycle(symbol: string) {
   const trade = activeTrades.find((t) => t.symbol === symbol && t.status === "ACTIVE" && t.inPosition);
   if (!trade) return;
 
-  let exitPrice = "0";
-  try {
-    const res = await fetch(`${API_URL}/prices?symbols=${encodeURIComponent(symbol)}`);
+  let exitPrice = Number.isFinite(latestKnownLtp[symbol]) && latestKnownLtp[symbol] > 0
+    ? String(latestKnownLtp[symbol])
+    : "0";
+  if (exitPrice === "0") try {
+    const res = await fetch(`${API_URL}/prices?symbols=${encodeURIComponent(symbol)}`, { signal: AbortSignal.timeout(3000) });
     const prices = await res.json();
     if (Array.isArray(prices) && prices.length > 0 && prices[0]?.ltp) {
       exitPrice = String(prices[0].ltp);
