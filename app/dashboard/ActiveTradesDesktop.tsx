@@ -55,6 +55,130 @@ function TradeLogsConsole({ logs }: { logs: string[] }) {
   );
 }
 
+type TradeLeg = {
+  buyPrice: number;
+  buyTime?: string;
+  sellPrice?: number;
+  sellTime?: string;
+  points?: number;
+  pnl?: number;
+  running: boolean;
+};
+
+const FILL_PRICE_RE = /(?:for |at )₹\s?(\d+(?:\.\d+)?)/;
+const EXIT_LOG_RE = /SELL triggered|REEXIT triggered|SELL manually|MANUAL END CYCLE|STOPLOSS hit|TARGET hit|WATCHDOG|AUTO EXECUTE EXIT|AUTO SELL triggered/i;
+const ENTRY_LOG_RE = /(?:BUY|BOOMBUY|REENTER|RE-ENTRY)[^₹]*triggered|fired from buffer/i;
+const TRADE_PL_RE = /Trade P\/L: (-?\d+(?:\.\d+)?)/;
+const CYCLE_DONE_RE = /^Cycle \d+\/\d+ completed/;
+const LOG_TIME_RE = /at (\d{1,2}:\d{2}(?::\d{2})?)/g;
+
+function parseTradeLegs(logs: string[]): TradeLeg[] {
+  const legs: TradeLeg[] = [];
+  let open: TradeLeg | null = null;
+  for (const line of logs) {
+    const plMatch = line.match(TRADE_PL_RE);
+    if (plMatch) {
+      const last = legs[legs.length - 1];
+      if (last) last.pnl = Number(plMatch[1]);
+      continue;
+    }
+    if (CYCLE_DONE_RE.test(line)) {
+      if (open) open.running = false;
+      open = null;
+      continue;
+    }
+    const priceMatch = line.match(FILL_PRICE_RE);
+    if (!priceMatch) continue;
+    const price = Number(priceMatch[1]);
+    const timeMatches = [...line.matchAll(LOG_TIME_RE)];
+    const time = timeMatches.length ? timeMatches[timeMatches.length - 1][1] : undefined;
+    if (EXIT_LOG_RE.test(line)) {
+      if (open) {
+        open.sellPrice = price;
+        open.sellTime = time;
+        open.points = price - open.buyPrice;
+        open.running = false;
+        open = null;
+      }
+      continue;
+    }
+    if (ENTRY_LOG_RE.test(line)) {
+      if (open) open.running = false;
+      open = { buyPrice: price, buyTime: time, running: true };
+      legs.push(open);
+    }
+  }
+  return legs;
+}
+
+function TradeSummaryPanel({ logs, ltp, qty }: { logs: string[]; ltp: number | undefined; qty: number }) {
+  const legs = parseTradeLegs(logs);
+  const ltpOk = Number.isFinite(ltp);
+  return (
+    <div
+      style={{
+        flex: "1 1 50%",
+        minWidth: 0,
+        marginTop: 10,
+        borderRadius: 8,
+        background: "var(--theme-popup-subcard-bg)",
+        padding: "10px 12px",
+        fontSize: 11,
+        lineHeight: 1.6,
+        fontVariantNumeric: "tabular-nums",
+        minHeight: 220,
+        maxHeight: 300,
+        overflowY: "auto",
+      }}
+    >
+      {legs.length === 0 && (
+        <div style={{ color: "var(--theme-text-gray-500)" }}>Waiting for first trade…</div>
+      )}
+      {legs.map((leg, i) => {
+        const pts = leg.running
+          ? (ltpOk ? (ltp as number) - leg.buyPrice : undefined)
+          : leg.points;
+        const pl = leg.running
+          ? (pts !== undefined ? pts * qty : undefined)
+          : (leg.pnl ?? (leg.points !== undefined ? leg.points * qty : undefined));
+        return (
+          <div
+            key={i}
+            style={{
+              padding: "5px 0",
+              borderTop: i > 0 ? "1px solid var(--theme-border-light)" : undefined,
+            }}
+          >
+            <div style={{ fontWeight: 700 }}>
+              Trade {i + 1}{leg.buyTime ? ` · ${leg.buyTime}` : ""}
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+              <span>BUY ₹{leg.buyPrice.toFixed(2)}</span>
+              {leg.running ? (
+                <span style={{ fontWeight: 700 }}>
+                  RUNNING{ltpOk ? ` ₹${(ltp as number).toFixed(2)}` : ""}
+                </span>
+              ) : (
+                <span>
+                  SELL {leg.sellPrice !== undefined ? `₹${leg.sellPrice.toFixed(2)}` : "—"}
+                  {leg.sellTime ? ` · ${leg.sellTime}` : ""}
+                </span>
+              )}
+            </div>
+            <div>
+              Points: {pts !== undefined ? `${pts >= 0 ? "+" : ""}${pts.toFixed(2)}` : "—"}
+              {" · "}
+              <span className={pl !== undefined ? (pl >= 0 ? styles.profit : styles.loss) : undefined}>
+                P/L: {pl !== undefined ? `₹${pl.toFixed(2)}` : "—"}
+              </span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function renderSymbolWithBadge(symbol: string) {
   const badgeStyle = (bg: string) => ({
     backgroundColor: bg,
@@ -314,7 +438,8 @@ export default function ActiveTradesDesktop({
               })()}
 
               {t.logs.length > 0 && (
-                <div style={{ position: "relative" }}>
+                <div style={{ display: "flex", gap: 10, alignItems: "stretch" }}>
+                <div style={{ position: "relative", flex: "1 1 50%", minWidth: 0 }}>
                   <TradeLogsConsole logs={t.logs} />
                   {forceBuyEnabled && t.status === "ACTIVE" && (() => {
                     const pending = pendingAction[t.symbol];
@@ -404,6 +529,8 @@ export default function ActiveTradesDesktop({
                       </button>
                     );
                   })()}
+                </div>
+                <TradeSummaryPanel logs={t.logs} ltp={activeLtps[t.symbol]} qty={t.lotSize * t.lotValue} />
                 </div>
               )}
 
