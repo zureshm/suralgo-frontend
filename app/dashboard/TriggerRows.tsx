@@ -215,6 +215,31 @@ export function AutoTriggerRow({
   );
 }
 
+export function LtpRow({
+  symbol,
+  activeLtps,
+}: {
+  symbol: string;
+  activeLtps?: Record<string, number>;
+}) {
+  const { watchlist } = useWatchlist();
+  const watchLtp = watchlist.find((item) => item.symbol === symbol)?.ltp;
+  const liveLtp = activeLtps?.[symbol] ?? watchLtp ?? null;
+  return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 22 }}>
+      <span className="text-xs" style={{ color: "var(--theme-text-gray-500)", whiteSpace: "nowrap", fontWeight: 500 }}>LTP :</span>
+      <span style={{
+        fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+        fontSize: 14,
+        fontWeight: 700,
+        letterSpacing: "0.5px",
+      }}>
+        {liveLtp != null && Number.isFinite(liveLtp) ? liveLtp : "—"}
+      </span>
+    </div>
+  );
+}
+
 export function AutoExecuteExitRow({
   symbol,
   activeLtps,

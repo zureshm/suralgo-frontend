@@ -959,8 +959,15 @@ export function TradeStoreProvider({
       setWaitingTrades((prev) => sameContent(prev, state.waitingTrades) ? prev : state.waitingTrades);
     } else {
       setWaitingTrades((prev) => {
-        const next = prev.filter((w) => !state.activeTrades.some((a) => a.symbol === w.symbol));
-        return next.length === prev.length ? prev : next;
+        const activated = new Set(state.activeTrades.map((a) => a.symbol));
+        const serverBySymbol = new Map(state.waitingTrades.map((t) => [t.symbol, t]));
+        const next = prev
+          .filter((w) => !activated.has(w.symbol))
+          .map((w) => serverBySymbol.get(w.symbol) ?? w);
+        for (const s of state.waitingTrades) {
+          if (!next.some((w) => w.symbol === s.symbol)) next.push(s);
+        }
+        return sameContent(prev, next) ? prev : next;
       });
     }
     // Merge: use server trades as base, but keep frontend-only trades that server
