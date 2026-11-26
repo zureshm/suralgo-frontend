@@ -79,6 +79,14 @@ function tryRemoveActiveStrategySymbol(symbol: string) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ symbol }),
     }).catch(() => {});
+
+    // Also purge the symbol's strategy-server state (candle history + last
+    // evaluated signal) so a stale frozen eval can't refire on re-add.
+    fetch(`${STRATEGY_URL}/remove-symbol`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ symbol }),
+    }).catch(() => {});
   }
 }
 
