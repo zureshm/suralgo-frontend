@@ -285,7 +285,10 @@ export default function ActiveTradesDesktop({
     (item) => item.trade.symbol
   );
 
-  const renderActiveCard = (t: ActiveTradeType) => (
+  let activeCardIndex = 0;
+  const renderActiveCard = (t: ActiveTradeType) => {
+    const index = activeCardIndex++;
+    return (
             <div key={t.symbol} className={styles.trade} style={cardStyle}>
               <div className={styles.tradeRow}>
                 <div className={styles.tradeSymbol} style={{ fontWeight: 700 }}>
@@ -398,8 +401,8 @@ export default function ActiveTradesDesktop({
                     borderRadius: "6px",
                     background: `${themeColor}14`,
                     border: `1px solid ${themeColor}40`,
-                    marginTop: "5px",
-                    marginBottom: "6px",
+                    marginTop: "15px",
+                    marginBottom: "15px",
                     overflow: "hidden",
                     boxShadow: "0 4px 14px rgba(0, 0, 0, 0.18)",
                   }}>
@@ -470,7 +473,7 @@ export default function ActiveTradesDesktop({
               })()}
 
               {t.logs.length > 0 && (
-                <div style={{ display: "flex", gap: 10, alignItems: "stretch" }}>
+                <div style={{ display: "flex", flexDirection: index % 2 === 1 ? "row-reverse" : "row", gap: 10, alignItems: "stretch" }}>
                 <div style={{ position: "relative", flex: "1 1 50%", minWidth: 0 }}>
                   <TradeLogsConsole logs={t.logs} />
                   {forceBuyEnabled && t.status === "ACTIVE" && (() => {
@@ -582,7 +585,8 @@ export default function ActiveTradesDesktop({
                 </div>
               </div>
             </div>
-  );
+    );
+  };
 
   const renderWaitingCard = (t: WaitingTrade) => (
               <div key={t.symbol} className={styles.trade} style={cardStyle}>
@@ -626,19 +630,6 @@ export default function ActiveTradesDesktop({
                 </div>
 
                 <div className={styles.waitingActions}>
-                  <div className={`${styles.tradeMeta} ${styles.waiting}`}>
-                    <span className={styles.dot1}>.</span>
-                    <span className={styles.dot2}>.</span>
-                    <span className={styles.dot3}>.</span>
-                    <span className={styles.w1}>W</span>
-                    <span className={styles.w2}>A</span>
-                    <span className={styles.w3}>I</span>
-                    <span className={styles.w4}>T</span>
-                    <span className={styles.w5}>I</span>
-                    <span className={styles.w6}>N</span>
-                    <span className={styles.w7}>G</span>
-                  </div>
-
                   {forceBuyEnabled && (
                   <button
                     className={`${styles.waitingBtn} ${styles.dark}`}
@@ -662,6 +653,17 @@ export default function ActiveTradesDesktop({
                     <XCircle className="w-3.5 h-3.5" />
                     Cancel
                   </button>
+                  <div className={`${styles.tradeMeta} ${styles.waiting}`}>
+                    {"Waiting for trade signal....".split("").map((ch, i) => (
+                      <span
+                        key={i}
+                        className={styles.pianoLetter}
+                        style={{ animationDelay: `${i * 0.09}s` }}
+                      >
+                        {ch === " " ? "\u00A0" : ch}
+                      </span>
+                    ))}
+                  </div>
                 </div>
 
                 {/* AI Guard — Entry blocked panel */}
@@ -699,8 +701,8 @@ export default function ActiveTradesDesktop({
                       borderRadius: "6px",
                       background: `${themeColor}14`,
                       border: `1px solid ${themeColor}40`,
-                      marginTop: "5px",
-                      marginBottom: "6px",
+                      marginTop: "15px",
+                      marginBottom: "15px",
                       overflow: "hidden",
                       boxShadow: "0 4px 14px rgba(0, 0, 0, 0.18)",
                     }}>
