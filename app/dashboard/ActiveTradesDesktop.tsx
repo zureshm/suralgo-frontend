@@ -7,6 +7,7 @@ import type { ActiveTrade as ActiveTradeType, WaitingTrade } from "../store/Trad
 import { useTradeStore } from "../store/TradeStore";
 import { sortSymbolsByPairs } from "@/lib/symbol-sort";
 import { AutoTriggerRow, AutoExecuteExitRow } from "./TriggerRows";
+import { useWatchlist } from "../store/WatchlistContext";
 
 function TradeLogsConsole({ logs }: { logs: string[] }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -246,6 +247,8 @@ export default function ActiveTradesDesktop({
 
   const [pendingAction, setPendingAction] = useState<Record<string, "force-buy" | "end-cycle">>({});
   const [addedAtMap, setAddedAtMap] = useState<Record<string, number>>({});
+  const { watchlist } = useWatchlist();
+  const getLtp = (symbol: string) => activeLtps[symbol] ?? watchlist.find((item) => item.symbol === symbol)?.ltp ?? null;
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -582,6 +585,7 @@ export default function ActiveTradesDesktop({
                 <div className="text-xs" style={{ color: "var(--theme-text-gray-500)" }}>
                   Trades: {t.numberOfTrades} | SL: {t.stopLossNumberEnabled ? t.stopLossNumber : "OFF"} | Target: {t.targetPointsEnabled ? t.targetPoints : "OFF"} | TSL: {t.trailingAfterTargetEnabled ? t.trailingAfterTarget : "OFF"}
                   {t.minToHoldEnabled && ` | Min Target: ${t.minToHold}`}
+                  {` | LTP: ${getLtp(t.symbol) ?? "—"} | Lot: ${t.lotSize} (${t.lotValue})`}
                 </div>
               </div>
             </div>
@@ -764,6 +768,7 @@ export default function ActiveTradesDesktop({
                   <div className="text-xs" style={{ color: "var(--theme-text-gray-500)" }}>
                     Trades: {t.numberOfTrades} | SL: {t.stopLossNumberEnabled ? t.stopLossNumber : "OFF"} | Target: {t.targetPointsEnabled ? t.targetPoints : "OFF"} | TSL: {t.trailingAfterTargetEnabled ? t.trailingAfterTarget : "OFF"}
                     {t.minToHoldEnabled && ` | Min Target: ${t.minToHold}`}
+                    {` | LTP: ${getLtp(t.symbol) ?? "—"} | Lot: ${t.lotSize} (${t.lotValue})`}
                   </div>
                 </div>
               </div>

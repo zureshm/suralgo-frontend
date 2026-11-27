@@ -218,9 +218,13 @@ export function AutoTriggerRow({
 export function LtpRow({
   symbol,
   activeLtps,
+  lotSize,
+  lotValue,
 }: {
   symbol: string;
   activeLtps?: Record<string, number>;
+  lotSize?: number;
+  lotValue?: number;
 }) {
   const { watchlist } = useWatchlist();
   const watchLtp = watchlist.find((item) => item.symbol === symbol)?.ltp;
@@ -236,6 +240,21 @@ export function LtpRow({
       }}>
         {liveLtp != null && Number.isFinite(liveLtp) ? liveLtp : "—"}
       </span>
+      {lotSize != null && (
+        <>
+          <span style={{ color: "var(--theme-text-gray-500)", fontWeight: 500 }}>|</span>
+          <span className="text-xs" style={{ color: "var(--theme-text-gray-500)", whiteSpace: "nowrap", fontWeight: 500 }}>Lot :</span>
+          <span style={{
+            fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+            fontSize: 14,
+            fontWeight: 700,
+            letterSpacing: "0.5px",
+          }}>
+            {lotSize}
+            {lotValue != null && ` (${lotValue})`}
+          </span>
+        </>
+      )}
     </div>
   );
 }
