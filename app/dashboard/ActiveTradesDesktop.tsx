@@ -149,7 +149,15 @@ function TradeSummaryPanel({ logs, ltp, qty }: { logs: string[]; ltp: number | u
               borderTop: i > 0 ? "1px solid var(--theme-border-light)" : undefined,
             }}
           >
-            <div style={{ fontWeight: 700 }}>
+            <div
+              style={{
+                background: "var(--theme-btn-add)",
+                color: "var(--theme-btn-add-text)",
+                fontWeight: 700,
+                padding: "2px 12px",
+                margin: "0 -12px 2px",
+              }}
+            >
               Trade {i + 1}{leg.buyTime ? ` · ${leg.buyTime}` : ""}
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>

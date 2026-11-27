@@ -1073,7 +1073,7 @@ export default function SettingsDesktop() {
                 {aiGuardEnabled && (
                   <div className="space-y-6 pt-4 border-t border-black/5">
                     {/* Primary AI Switches */}
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-black/5">
+                    <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 pt-4 border-t border-black/5">
                       <div className="flex items-center justify-start gap-3">
                         <label className="text-xs font-bold" style={{ color: "var(--theme-popup-text)" }}>Enable EntryGuard</label>
                         <button
@@ -1160,6 +1160,38 @@ export default function SettingsDesktop() {
                               position: "absolute",
                               top: 2,
                               left: aiAutoExitEnabled ? 19 : 2,
+                              width: 16,
+                              height: 16,
+                              borderRadius: "50%",
+                              background: "var(--theme-toggle-dot, #fff)",
+                              transition: "left 0.2s",
+                              boxShadow: "0 1px 3px rgba(0,0,0,0.25)",
+                            }}
+                          />
+                        </button>
+                      </div>
+                      <div className="flex items-center justify-start gap-3">
+                        <label className="text-xs font-bold" style={{ color: "var(--theme-popup-text)" }}>Consider Volume</label>
+                        <button
+                          type="button"
+                          onClick={() => updateAiSettings({ considerVolume: !aiConsiderVolume })}
+                          style={{
+                            width: 36,
+                            height: 20,
+                            borderRadius: 10,
+                            background: aiConsiderVolume ? "var(--theme-toggle-on, var(--theme-popup-border))" : "var(--theme-toggle-off, var(--theme-popup-field-border))",
+                            boxShadow: aiConsiderVolume ? "0 0 8px rgba(251, 191, 36, 0.4)" : "none",
+                            position: "relative",
+                            transition: "background 0.2s, box-shadow 0.2s",
+                            border: "none",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <span
+                            style={{
+                              position: "absolute",
+                              top: 2,
+                              left: aiConsiderVolume ? 19 : 2,
                               width: 16,
                               height: 16,
                               borderRadius: "50%",
