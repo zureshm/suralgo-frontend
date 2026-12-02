@@ -2391,7 +2391,7 @@ function handleStrategySignal(signal: any) {
               addAiLog(`[ai-guard] Buffered BUY fire deferred for ${signalSymbol}: waiting for valid option LTP (got ₹${entryPrice})`);
               return;
             }
-            const fireLog = `BUY fired from buffer â€” AI confirmed upwards (${result.marketRegime}, ${result.confidence}%) after ${buffered.candlesElapsed} candle(s) at ${now}`;
+            const fireLog = `BUY fired from buffer at ₹${entryPrice} — AI confirmed upwards (${result.marketRegime}, ${result.confidence}%) after ${buffered.candlesElapsed} candle(s) at ${now}`;
             const matchingTrade = waitingTrades.find((t) => t.symbol === signalSymbol);
             const activeTrade2 = activeTrades.find((t) => t.symbol === signalSymbol && t.status === "ACTIVE");
             if (matchingTrade) {
