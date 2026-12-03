@@ -21,10 +21,10 @@ const FLATTRADE_API =
 const ZERODHA_API =
   process.env.NEXT_PUBLIC_ZERODHA_EXECUTION_URL || process.env.NEXT_PUBLIC_ZERODA_EXECUTION_URL || "http://localhost:5002";
 
-const BROKER_CONFIG: Record<BrokerType, { name: string; apiUrl: string }> = {
-  angelone: { name: "Angel One", apiUrl: ANGELONE_API },
-  flattrade: { name: "Flattrade", apiUrl: FLATTRADE_API },
-  zerodha: { name: "Zerodha", apiUrl: ZERODHA_API },
+const BROKER_CONFIG: Record<BrokerType, { name: string; apiUrl: string; logo: string }> = {
+  angelone: { name: "Angel One", apiUrl: ANGELONE_API, logo: "/angel_one_logo.png" },
+  flattrade: { name: "Flattrade", apiUrl: FLATTRADE_API, logo: "/flattrade_logo.png" },
+  zerodha: { name: "Zerodha", apiUrl: ZERODHA_API, logo: "/zeroda_icon.png" },
 };
 
 const TRADE_BROKER_ORDER: BrokerType[] = ["zerodha", "flattrade", "angelone"];
@@ -875,9 +875,16 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
             </div>
 
             <div className="pt-2 border-t border-black/5 flex items-center justify-between gap-3">
-              <div>
-                <div className="text-xs font-bold opacity-60 uppercase mb-1" style={{ fontSize: "10px" }}>Active Broker</div>
-                <div className="text-lg font-black tracking-wider">{BROKER_CONFIG[selectedBroker].name}</div>
+              <div className="flex items-center gap-3">
+                <img
+                  src={BROKER_CONFIG[selectedBroker].logo}
+                  alt={BROKER_CONFIG[selectedBroker].name}
+                  className="w-10 h-10 object-contain rounded-lg p-1 bg-white border border-black/10 shrink-0"
+                />
+                <div>
+                  <div className="text-xs font-bold opacity-60 uppercase mb-1" style={{ fontSize: "10px" }}>Active Broker</div>
+                  <div className="text-lg font-black tracking-wider">{BROKER_CONFIG[selectedBroker].name}</div>
+                </div>
               </div>
               {selectElement}
             </div>
@@ -916,55 +923,59 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
 
       <Card className="w-full">
         <CardHeader>
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between">
-              <CardTitle className="flex items-center gap-2 text-lg font-semibold">
-                <UserCircle className="w-5 h-5" />
-                {BROKER_CONFIG[selectedBroker].name}
-              </CardTitle>
-
-              {selectElement}
-            </div>
-
-            <span className="text-xs text-muted-foreground">
-              Trading Account
-            </span>
-
-            <div className="flex items-center gap-2 mt-1">
-              <span className="text-sm text-muted-foreground">Status:</span>
-              {selectedSession ? (
-                <Badge variant="success" className="font-semibold">
-                  Connected
-                </Badge>
-              ) : (
-                <Badge variant="destructive" className="font-semibold">
-                  Disconnected
-                </Badge>
-              )}
-            </div>
-
-            {selectedSession && (
-              <div className="flex items-center gap-3 mt-1">
-                <span className="text-sm font-bold">
-                  {selectedBroker === "angelone" ? "Client Code" : "User ID"}
-                  : {selectedSession.clientId}
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <img
+                src={BROKER_CONFIG[selectedBroker].logo}
+                alt={BROKER_CONFIG[selectedBroker].name}
+                className="w-14 h-14 object-contain rounded-xl p-1.5 bg-white border border-black/10 shadow-sm shrink-0"
+              />
+              <div className="flex flex-col justify-center">
+                <CardTitle className="text-xl font-bold leading-tight">
+                  {BROKER_CONFIG[selectedBroker].name}
+                </CardTitle>
+                <span className="text-xs text-muted-foreground mt-0.5">
+                  Trading Account
                 </span>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={handleDisconnect}
-                >
-                  DISCONNECT
-                </Button>
+                <div className="flex items-center gap-2 mt-1">
+                  <span className="text-xs text-muted-foreground font-medium">Status:</span>
+                  {selectedSession ? (
+                    <Badge variant="success" className="font-semibold text-xs py-0">
+                      Connected
+                    </Badge>
+                  ) : (
+                    <Badge variant="destructive" className="font-semibold text-xs py-0">
+                      Disconnected
+                    </Badge>
+                  )}
+                </div>
               </div>
-            )}
+            </div>
 
-            {selectedSession && selectedBroker === "zerodha" && (
-              <span className="text-xs text-muted-foreground">
-                Disconnecting Zerodha also stops the Kite data feed
-              </span>
-            )}
+            {selectElement}
           </div>
+
+          {selectedSession && (
+            <div className="flex items-center gap-3 mt-2">
+              <span className="text-sm font-bold">
+                {selectedBroker === "angelone" ? "Client Code" : "User ID"}
+                : {selectedSession.clientId}
+              </span>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={handleDisconnect}
+              >
+                DISCONNECT
+              </Button>
+            </div>
+          )}
+
+          {selectedSession && selectedBroker === "zerodha" && (
+            <span className="text-xs text-muted-foreground">
+              Disconnecting Zerodha also stops the Kite data feed
+            </span>
+          )}
         </CardHeader>
 
         <CardContent className="space-y-4">
