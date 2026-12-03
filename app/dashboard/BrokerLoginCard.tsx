@@ -531,6 +531,49 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
     </>
   );
 
+  const desktopTradeBrokerRadios = (
+    <>
+      <div className="flex flex-wrap items-center gap-4">
+        {TRADE_BROKER_ORDER.map((broker) => {
+          const hasSession = !!sessions[broker];
+          const isSelected = activeBroker === broker;
+          return (
+            <label
+              key={broker}
+              className={`flex items-center gap-3.5 px-5 py-3 rounded-xl border transition-all select-none ${
+                hasSession ? "cursor-pointer" : "opacity-40 cursor-not-allowed"
+              } ${
+                isSelected
+                  ? "bg-green-500/10 border-green-500/50 shadow-sm"
+                  : "bg-background/40 border-black/10 hover:border-black/25"
+              }`}
+            >
+              <input
+                type="radio"
+                name="trade-broker-desktop"
+                checked={isSelected}
+                disabled={!hasSession}
+                onChange={() => handleSetActiveBroker(broker)}
+                className="w-5 h-5 accent-green-600 cursor-pointer"
+              />
+              <span className={`text-base font-bold tracking-wide ${isSelected ? "text-green-600 dark:text-green-400" : ""}`}>
+                {BROKER_CONFIG[broker].name}
+              </span>
+              {hasSession && (
+                <span className="w-2.5 h-2.5 rounded-full bg-green-500" title="Connected" />
+              )}
+            </label>
+          );
+        })}
+      </div>
+      {activeBroker && !sessions[activeBroker] && (
+        <p className="text-xs text-muted-foreground mt-2">
+          Orders → {BROKER_CONFIG[activeBroker].name} (not connected)
+        </p>
+      )}
+    </>
+  );
+
   const mobileTradeBrokerCard = (
     <Card className="w-full">
       <CardHeader className="pb-3">
@@ -546,15 +589,17 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
   );
 
   const tradeBrokerBanner = (
-    <div
-      className="p-4 rounded-xl border space-y-3"
-      style={{ background: "var(--theme-popup-field-bg)", borderColor: "var(--theme-popup-field-border)" }}
-    >
+    <div className="space-y-3">
       <div className="flex items-center gap-2">
-        <ArrowLeftRight size={18} style={{ color: "var(--theme-popup-border)" }} />
-        <h3 className="text-base font-bold">Choose Broker For Trade</h3>
+        <ArrowLeftRight size={24} style={{ color: "var(--theme-popup-border)" }} />
+        <h2 className="text-xl font-bold">Choose Broker For Trade</h2>
       </div>
-      {tradeBrokerRadios}
+      <div
+        className="p-4 rounded-xl border"
+        style={{ background: "var(--theme-popup-field-bg)", borderColor: "var(--theme-popup-field-border)" }}
+      >
+        {desktopTradeBrokerRadios}
+      </div>
     </div>
   );
 
