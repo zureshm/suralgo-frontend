@@ -1,13 +1,14 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import { UserCircle, Loader2, HelpCircle } from "lucide-react";
+import { UserCircle, Loader2, HelpCircle, ArrowLeftRight } from "lucide-react";
 
 // ── Broker types & configuration ───────────────────────────────────────────
 
@@ -100,6 +101,16 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
 
   // Which broker currently routes orders (from /next-api/broker/active)
   const [activeBroker, setActiveBroker] = useState<BrokerType | null>(null);
+
+  // Desktop account page header slot for the broker selector
+  const [selectSlot, setSelectSlot] = useState<HTMLElement | null>(null);
+  const [tradeSlot, setTradeSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (desktop) {
+      setSelectSlot(document.getElementById("broker-select-slot"));
+      setTradeSlot(document.getElementById("trade-broker-slot"));
+    }
+  }, [desktop]);
 
   // Angel One fields
   const [aoApiKey, setAoApiKey] = useState("");
@@ -432,6 +443,10 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
     </select>
   );
 
+  const selectElement = desktop
+    ? (selectSlot ? createPortal(brokerSelect, selectSlot) : null)
+    : brokerSelect;
+
   // ── Funds panel for a broker ──
   const fundsContentFor = (broker: BrokerType) => {
     const session = sessions[broker];
@@ -483,11 +498,8 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
   };
 
   // ── Choose Broker For Trade — radio group, enabled only when logged in ──
-  const tradeBrokerSection = (
-    <div className="space-y-2">
-      <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-        Choose Broker For Trade
-      </div>
+  const tradeBrokerRadios = (
+    <>
       <div className="flex flex-wrap gap-x-6 gap-y-2">
         {TRADE_BROKER_ORDER.map((broker) => {
           const hasSession = !!sessions[broker];
@@ -516,8 +528,39 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
           Orders → {BROKER_CONFIG[activeBroker].name} (not connected)
         </p>
       )}
+    </>
+  );
+
+  const mobileTradeBrokerCard = (
+    <Card className="w-full">
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-base font-semibold">
+          <ArrowLeftRight className="w-5 h-5" />
+          Choose Broker For Trade
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="pt-0">
+        {tradeBrokerRadios}
+      </CardContent>
+    </Card>
+  );
+
+  const tradeBrokerBanner = (
+    <div
+      className="p-4 rounded-xl border space-y-3"
+      style={{ background: "var(--theme-popup-field-bg)", borderColor: "var(--theme-popup-field-border)" }}
+    >
+      <div className="flex items-center gap-2">
+        <ArrowLeftRight size={18} style={{ color: "var(--theme-popup-border)" }} />
+        <h3 className="text-base font-bold">Choose Broker For Trade</h3>
+      </div>
+      {tradeBrokerRadios}
     </div>
   );
+
+  const tradeBrokerElement = desktop
+    ? (tradeSlot ? createPortal(tradeBrokerBanner, tradeSlot) : null)
+    : mobileTradeBrokerCard;
 
   // ── Login form for the selected broker ──
   const loginForm = (
@@ -791,7 +834,7 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
                 <div className="text-xs font-bold opacity-60 uppercase mb-1" style={{ fontSize: "10px" }}>Active Broker</div>
                 <div className="text-lg font-black tracking-wider">{BROKER_CONFIG[selectedBroker].name}</div>
               </div>
-              {brokerSelect}
+              {selectElement}
             </div>
 
             <div className="pt-2 border-t border-black/5">
@@ -816,80 +859,73 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
           </div>
         </section>
 
-        <section>
-          <div className="mb-4" style={labelStyle}>Trading</div>
-          <div className="p-4 rounded-xl border" style={sectionCardStyle}>
-            {tradeBrokerSection}
-          </div>
-        </section>
+        {tradeBrokerElement}
       </div>
     );
   }
 
   // ── Shared Card layout — mobile always, desktop when selected broker not logged in ──
   return (
-    <Card className="w-full">
-      <CardHeader>
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between">
-            <CardTitle className="flex items-center gap-2 text-lg font-semibold">
-              <UserCircle className="w-5 h-5" />
-              {BROKER_CONFIG[selectedBroker].name}
-            </CardTitle>
+    <div className="space-y-4 w-full">
+      {tradeBrokerElement}
 
-            {brokerSelect}
-          </div>
+      <Card className="w-full">
+        <CardHeader>
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between">
+              <CardTitle className="flex items-center gap-2 text-lg font-semibold">
+                <UserCircle className="w-5 h-5" />
+                {BROKER_CONFIG[selectedBroker].name}
+              </CardTitle>
 
-          <span className="text-xs text-muted-foreground">
-            Trading Account
-          </span>
+              {selectElement}
+            </div>
 
-          <div className="flex items-center gap-2 mt-1">
-            <span className="text-sm text-muted-foreground">Status:</span>
-            {selectedSession ? (
-              <Badge variant="success" className="font-semibold">
-                Connected
-              </Badge>
-            ) : (
-              <Badge variant="destructive" className="font-semibold">
-                Disconnected
-              </Badge>
+            <span className="text-xs text-muted-foreground">
+              Trading Account
+            </span>
+
+            <div className="flex items-center gap-2 mt-1">
+              <span className="text-sm text-muted-foreground">Status:</span>
+              {selectedSession ? (
+                <Badge variant="success" className="font-semibold">
+                  Connected
+                </Badge>
+              ) : (
+                <Badge variant="destructive" className="font-semibold">
+                  Disconnected
+                </Badge>
+              )}
+            </div>
+
+            {selectedSession && (
+              <div className="flex items-center gap-3 mt-1">
+                <span className="text-sm font-bold">
+                  {selectedBroker === "angelone" ? "Client Code" : "User ID"}
+                  : {selectedSession.clientId}
+                </span>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={handleDisconnect}
+                >
+                  DISCONNECT
+                </Button>
+              </div>
+            )}
+
+            {selectedSession && selectedBroker === "zerodha" && (
+              <span className="text-xs text-muted-foreground">
+                Disconnecting Zerodha also stops the Kite data feed
+              </span>
             )}
           </div>
+        </CardHeader>
 
-          {selectedSession && (
-            <div className="flex items-center gap-3 mt-1">
-              <span className="text-sm font-bold">
-                {selectedBroker === "angelone" ? "Client Code" : "User ID"}
-                : {selectedSession.clientId}
-              </span>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={handleDisconnect}
-              >
-                DISCONNECT
-              </Button>
-            </div>
-          )}
-
-          {selectedSession && selectedBroker === "zerodha" && (
-            <span className="text-xs text-muted-foreground">
-              Disconnecting Zerodha also stops the Kite data feed
-            </span>
-          )}
-        </div>
-      </CardHeader>
-
-      <CardContent className="space-y-4">
-        <Separator />
-
-        {selectedSession ? fundsContentFor(selectedBroker) : loginForm}
-
-        <Separator />
-
-        {tradeBrokerSection}
-      </CardContent>
-    </Card>
+        <CardContent className="space-y-4">
+          {selectedSession ? fundsContentFor(selectedBroker) : loginForm}
+        </CardContent>
+      </Card>
+    </div>
   );
 }
