@@ -1789,6 +1789,11 @@ function completeCycleWithoutExit(symbol: string, exitPrice: string, logLine: st
   if (cycleTrade) {
     delete cycleTrade.autoExecuteExitPrice;
     delete cycleTrade.autoExecuteExitDir;
+    // Stamp sell time on the signal-source candle clock (never wall clock —
+    // replayed/fake feeds run candles on their own timeline) so the
+    // waitAfterSell guard also applies to LTP-driven exits.
+    const sellSrc = niftySignalBinding[symbol] ?? symbol;
+    cycleTrade.lastSellCandleTime = lastCandleTimeMap[sellSrc] || lastStrategyCandleTime || cycleTrade.lastSellCandleTime;
   }
 
   activeTrades = activeTrades.map((trade) => {
