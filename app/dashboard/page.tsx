@@ -29,14 +29,13 @@ import Nifty50MiniChart from "./Nifty50MiniChart";
 type RightPanelTab = "chart" | "active" | "options" | "history" | "settings" | "account";
 
 // ?active / ?account / ?tab=settings … — deep-links the desktop right-panel
-// tab; unknown/missing param defaults to "chart".
+// tab; unknown/missing param defaults to "chart". Matches the tab name
+// anywhere in the query so broker-auth params (?account?request_token=…
+// or ?account&request_token=…) still resolve.
 function readTabParam(): RightPanelTab | null {
   if (typeof window === "undefined") return null;
-  const q = new URLSearchParams(window.location.search);
-  const tab = (q.get("tab") || q.keys().next().value || "").toLowerCase();
-  return (["chart", "active", "options", "history", "settings", "account"] as const).includes(tab as RightPanelTab)
-    ? (tab as RightPanelTab)
-    : null;
+  const m = window.location.search.match(/[?&](?:tab=)?(chart|active|options|history|settings|account)\b/i);
+  return m ? (m[1].toLowerCase() as RightPanelTab) : null;
 }
 
 export default function DashboardPage() {
@@ -83,10 +82,14 @@ export default function DashboardPage() {
   }, []);
 
   // Keep the URL in sync with the active tab: /dashboard?active, ?account, …
-  // (chart is the default, so it clears the param).
+  // (chart is the default). Non-tab params (e.g. broker request_token) are
+  // preserved.
   useEffect(() => {
-    const url = window.location.pathname + (activeTab === "chart" ? "" : `?${activeTab}`);
-    window.history.replaceState(null, "", url);
+    const params = new URLSearchParams(window.location.search);
+    for (const k of ["chart", "active", "options", "history", "settings", "account", "tab"]) params.delete(k);
+    if (activeTab !== "chart") params.set(activeTab, "");
+    const qs = params.toString();
+    window.history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : ""));
   }, [activeTab]);
 
   // Mobile: ?account scrolls to AccountDetails at the bottom of the single

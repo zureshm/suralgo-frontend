@@ -223,7 +223,14 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
   const searchParams = useSearchParams();
   useEffect(() => {
     const code = searchParams.get("code");
-    const requestToken = searchParams.get("request_token") || searchParams.get("requestToken");
+    // Kite may append ?request_token to a redirect URL that already has a
+    // query (?account?request_token=…) — fall back to a raw-search regex.
+    const raw = typeof window !== "undefined" ? window.location.search : "";
+    const requestToken =
+      searchParams.get("request_token") ||
+      searchParams.get("requestToken") ||
+      raw.match(/[?&]request_?[Tt]oken=([^&?]+)/)?.[1] ||
+      null;
     const brokerParam = searchParams.get("broker");
 
     if (code) {

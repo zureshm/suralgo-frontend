@@ -9,8 +9,10 @@ export async function GET(req: NextRequest) {
 
   console.log("Auth callback received:", { code, client, requestToken, action, status });
 
-  // Redirect to dashboard with code/request_token in URL params
+  // Redirect to dashboard with code/request_token in URL params, landing on
+  // the Account tab (?account).
   const redirectUrl = new URL("/dashboard", req.url);
+  redirectUrl.searchParams.set("account", "");
   if (code) redirectUrl.searchParams.set("code", code);
   if (client) redirectUrl.searchParams.set("client", client);
   if (requestToken) {
