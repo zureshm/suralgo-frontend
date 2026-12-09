@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { History, Trash2, XCircle, Loader2 } from "lucide-react";
 import styles from "./TradeHistory.module.scss";
-import { isBuyLog, isSellLog } from "@/lib/trade-log-helpers";
+import { isBuyLog, isSellLog, collapseLogs } from "@/lib/trade-log-helpers";
 
 export default function TradeHistory() {
   const router = useRouter();
@@ -154,7 +154,7 @@ export default function TradeHistory() {
                     {item.logs.length === 0 ? (
                       <div className={styles.logLine}>No logs</div>
                     ) : (
-                      item.logs.map((line, i) => {
+                      collapseLogs(item.logs).map(({ text: line, count }, i) => {
                         const isBuy = isBuyLog(line);
                         const isSell = isSellLog(line);
                         const lineClass = isBuy
@@ -184,7 +184,7 @@ export default function TradeHistory() {
                                     const className = isProfit ? styles.plProfit : styles.plLoss;
                                     return `<span class="${className}">${label}: ${plValue}</span>`;
                                   }
-                                ),
+                                ) + (count > 1 ? ` <span class="${styles.logCount}">×${count}</span>` : ""),
                             }}
                           />
                         );

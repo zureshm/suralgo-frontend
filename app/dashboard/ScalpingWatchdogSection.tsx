@@ -39,7 +39,6 @@ export default function ScalpingWatchdogSection({
 }: ScalpingWatchdogSectionProps) {
   const { settings: scalpSettings, updateSettings: updateScalpSettings } = useSharedWatchdogSettings();
   const scalpingEnabled = scalpSettings.scalpingEnabled;
-  const scalpingMinHealthyBody = scalpSettings.scalpingMinHealthyBody;
   const scalpingTargetPoints = scalpSettings.scalpingTargetPoints;
   const scalpingTargetBuffer = scalpSettings.scalpingTargetBuffer;
   const scalpingSymbols = scalpSettings.scalpingSymbols;
@@ -47,15 +46,26 @@ export default function ScalpingWatchdogSection({
   const trendScalpEnabled = scalpSettings.trendScalpEnabled;
   const scalpingPremiumConfirmPct = scalpSettings.scalpingPremiumConfirmPct;
   const trendScalpHoldSec = scalpSettings.trendScalpHoldSec;
+  const liveReversalMinHealthyBody = scalpSettings.liveReversalMinHealthyBody;
+  const liveReversalSlPoints = scalpSettings.liveReversalSlPoints;
+  const liveReversalSlHoldSec = scalpSettings.liveReversalSlHoldSec;
+  const trendScalpMinHealthyBody = scalpSettings.trendScalpMinHealthyBody;
+  const trendScalpSlPoints = scalpSettings.trendScalpSlPoints;
+  const trendScalpSlHoldSec = scalpSettings.trendScalpSlHoldSec;
 
   const onToggleScalping = (val: boolean) => updateScalpSettings({ scalpingEnabled: val });
-  const onChangeMinHealthyBody = (val: number) => updateScalpSettings({ scalpingMinHealthyBody: val });
   const onChangeTargetPoints = (val: number) => updateScalpSettings({ scalpingTargetPoints: val });
   const onChangeTargetBuffer = (val: number) => updateScalpSettings({ scalpingTargetBuffer: val });
   const onToggleLiveReversal = (val: boolean) => updateScalpSettings({ liveReversalEnabled: val });
   const onToggleTrendScalp = (val: boolean) => updateScalpSettings({ trendScalpEnabled: val });
   const onChangePremiumConfirmPct = (val: number) => updateScalpSettings({ scalpingPremiumConfirmPct: val });
   const onChangeTrendHoldSec = (val: number) => updateScalpSettings({ trendScalpHoldSec: val });
+  const onChangeLiveMinHealthyBody = (val: number) => updateScalpSettings({ liveReversalMinHealthyBody: val });
+  const onChangeLiveSlPoints = (val: number) => updateScalpSettings({ liveReversalSlPoints: val });
+  const onChangeLiveSlHoldSec = (val: number) => updateScalpSettings({ liveReversalSlHoldSec: val });
+  const onChangeTrendMinHealthyBody = (val: number) => updateScalpSettings({ trendScalpMinHealthyBody: val });
+  const onChangeTrendSlPoints = (val: number) => updateScalpSettings({ trendScalpSlPoints: val });
+  const onChangeTrendSlHoldSec = (val: number) => updateScalpSettings({ trendScalpSlHoldSec: val });
   const onToggleSymbol = (symbol: string, enabled: boolean) => {
     updateScalpSettings({
       scalpingSymbols: { ...scalpingSymbols, [symbol]: enabled },
@@ -390,32 +400,6 @@ export default function ScalpingWatchdogSection({
           Shared
         </span>
         <div className="flex flex-wrap items-center gap-4">
-          {/* Min Healthy Body */}
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
-              Min Healthy Body:
-            </span>
-            <div className="flex items-center gap-1">
-              <input
-                type="number"
-                min={1}
-                max={999}
-                value={scalpingMinHealthyBody}
-                disabled={disabled || !scalpingEnabled}
-                onChange={(e) => onChangeMinHealthyBody(Math.max(1, Number(e.target.value) || 10))}
-                className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
-                style={{
-                  background: "var(--theme-popup-bg)",
-                  color: "var(--theme-popup-text)",
-                  borderColor: "var(--theme-popup-field-border)",
-                }}
-              />
-              <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
-                Nifty pts
-              </span>
-            </div>
-          </div>
-
           {/* Min Target */}
           <div className="flex items-center gap-2">
             <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
@@ -545,9 +529,89 @@ export default function ScalpingWatchdogSection({
           borderColor: "var(--theme-popup-field-border)",
         }}
       >
+        <div className="flex flex-wrap items-center gap-4">
+          {/* Min Healthy Body — Live Reversal */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+              Min Healthy Body:
+            </span>
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                min={1}
+                max={999}
+                value={liveReversalMinHealthyBody}
+                disabled={disabled || !scalpingEnabled || !liveReversalEnabled}
+                onChange={(e) => onChangeLiveMinHealthyBody(Math.max(1, Number(e.target.value) || 10))}
+                className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                style={{
+                  background: "var(--theme-popup-field-bg)",
+                  color: "var(--theme-popup-text)",
+                  borderColor: "var(--theme-popup-field-border)",
+                }}
+              />
+              <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                Nifty pts
+              </span>
+            </div>
+          </div>
+
+          {/* Scalp SL — Live Reversal */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+              SL:
+            </span>
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                min={0}
+                max={999}
+                value={liveReversalSlPoints}
+                disabled={disabled || !scalpingEnabled || !liveReversalEnabled}
+                onChange={(e) => onChangeLiveSlPoints(Math.max(0, Number(e.target.value) || 0))}
+                className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                style={{
+                  background: "var(--theme-popup-field-bg)",
+                  color: "var(--theme-popup-text)",
+                  borderColor: "var(--theme-popup-field-border)",
+                }}
+              />
+              <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                pts
+              </span>
+            </div>
+          </div>
+
+          {/* Scalp SL Hold — Live Reversal */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+              SL Hold:
+            </span>
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                min={1}
+                max={60}
+                value={liveReversalSlHoldSec}
+                disabled={disabled || !scalpingEnabled || !liveReversalEnabled}
+                onChange={(e) => onChangeLiveSlHoldSec(Math.max(1, Math.round(Number(e.target.value) || 10)))}
+                className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                style={{
+                  background: "var(--theme-popup-field-bg)",
+                  color: "var(--theme-popup-text)",
+                  borderColor: "var(--theme-popup-field-border)",
+                }}
+              />
+              <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                sec
+              </span>
+            </div>
+          </div>
+        </div>
+
         <div className="text-[11px] space-y-1" style={{ color: "var(--theme-popup-label)" }}>
           <div>
-            Watches live NIFTY 50 1-min candles for reversals after healthy candles (&ge; {scalpingMinHealthyBody} pts body). Three criteria &mdash; any triggers:
+            Watches live NIFTY 50 1-min candles for reversals after healthy candles (&ge; {liveReversalMinHealthyBody} pts body). Three criteria &mdash; any triggers:
           </div>
           <div>
             &bull; <span className="font-semibold text-emerald-400">A) Same-candle reversal:</span> live candle crosses the previous opposite candle&apos;s open, then either <span className="font-semibold text-emerald-400">First 5–20s (2&times; Burst)</span> reaching double the previous candle&apos;s height, or <span className="font-semibold text-emerald-400">20s–30s Watching (+50% Sustained)</span> holding at or above +50% extra height through the whole window.
@@ -556,10 +620,10 @@ export default function ScalpingWatchdogSection({
             &bull; <span className="font-semibold text-emerald-400">B) Engulfing reversal:</span> red base candle &rarr; small middle candle (reversal signal) &rarr; the live engulfing candle reaches body &ge; 1.25&times; base body and covers the base open within its first 30s, then sustains that height for {trendScalpHoldSec}s &rarr; BUY CE mid-candle (premium must confirm; armed till candle end). Mirrored for PE.
           </div>
           <div>
-            &bull; <span className="font-semibold text-emerald-400">C) Engulfing reversal extended:</span> same as B, but with 2&ndash;5 small middle candles between base and engulfing candle. Each middle body &lt; {scalpingMinHealthyBody} pts or &le; 60% of base body, and must stay below the red base open (wicks allowed). Mirrored for PE (stay above green base open).
+            &bull; <span className="font-semibold text-emerald-400">C) Engulfing reversal extended:</span> same as B, but with 2&ndash;5 small middle candles between base and engulfing candle. Each middle body &lt; {liveReversalMinHealthyBody} pts or &le; 60% of base body, and must stay below the red base open (wicks allowed). Mirrored for PE (stay above green base open).
           </div>
           <div>
-            &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the previous candle&apos;s close, plus a 2-tick backtrack on live option LTP. Min Target (live LTP): arms at <span className="font-bold text-emerald-400">+{scalpingTargetPoints + scalpingTargetBuffer} pts</span>, exits if it falls back to <span className="font-bold text-emerald-400">+{scalpingTargetPoints} pts</span>.
+            &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the previous candle&apos;s close, plus a 2-tick backtrack on live option LTP. Min Target (live LTP): arms at <span className="font-bold text-emerald-400">+{scalpingTargetPoints + scalpingTargetBuffer} pts</span>, exits if it falls back to <span className="font-bold text-emerald-400">+{scalpingTargetPoints} pts</span>. SL: exits if LTP holds &le; <span className="font-bold text-rose-400">&minus;{liveReversalSlPoints} pts</span> for {liveReversalSlHoldSec}s straight.
           </div>
         </div>
       </div>
@@ -613,20 +677,72 @@ export default function ScalpingWatchdogSection({
             borderColor: "var(--theme-popup-field-border)",
           }}
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {/* Hold Seconds */}
+          <div className="flex flex-wrap items-center gap-4">
+            {/* Min Healthy Body — Trend Following */}
             <div className="flex items-center gap-2">
-              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)", minWidth: "90px" }}>
-                Hold:
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                Min Healthy Body:
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={1}
+                  max={999}
+                  value={trendScalpMinHealthyBody}
+                  disabled={disabled || !scalpingEnabled || !trendScalpEnabled}
+                  onChange={(e) => onChangeTrendMinHealthyBody(Math.max(1, Number(e.target.value) || 10))}
+                  className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  Nifty pts
+                </span>
+              </div>
+            </div>
+
+            {/* Scalp SL — Trend Following */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                SL:
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  max={999}
+                  value={trendScalpSlPoints}
+                  disabled={disabled || !scalpingEnabled || !trendScalpEnabled}
+                  onChange={(e) => onChangeTrendSlPoints(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  pts
+                </span>
+              </div>
+            </div>
+
+            {/* Scalp SL Hold — Trend Following */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                SL Hold:
               </span>
               <div className="flex items-center gap-1">
                 <input
                   type="number"
                   min={1}
                   max={60}
-                  value={trendScalpHoldSec}
+                  value={trendScalpSlHoldSec}
                   disabled={disabled || !scalpingEnabled || !trendScalpEnabled}
-                  onChange={(e) => onChangeTrendHoldSec(Math.max(1, Math.round(Number(e.target.value) || 10)))}
+                  onChange={(e) => onChangeTrendSlHoldSec(Math.max(1, Math.round(Number(e.target.value) || 10)))}
                   className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
                   style={{
                     background: "var(--theme-popup-field-bg)",
@@ -649,13 +765,26 @@ export default function ScalpingWatchdogSection({
               &bull; <span className="font-semibold text-violet-400">Trend Gate:</span> EMA10 above EMA30 &rarr; CE only. EMA10 below EMA30 &rarr; PE only.
             </div>
             <div>
-              &bull; <span className="font-semibold text-violet-400">Setup:</span> Counter-trend candle (&ge; {scalpingMinHealthyBody} pts body) arms its extreme &mdash; red candle&apos;s high (CE) / green candle&apos;s low (PE).
+              &bull; <span className="font-semibold text-violet-400">Setup:</span> When a counter-trend candle (body &ge; {trendScalpMinHealthyBody} pts) closes, its extreme becomes the break level &mdash; the red candle&apos;s high for CE, the green candle&apos;s low for PE.
             </div>
             <div>
-              &bull; <span className="font-semibold text-violet-400">Trigger:</span> Price breaks the level between 5s&ndash;45s of the live candle and holds {trendScalpHoldSec}s &rarr; BUY. Body touching EMA30 cancels the setup (wick pokes allowed).
+              &bull; <span className="font-semibold text-violet-400">Trigger:</span> During the live candle&apos;s first 5&ndash;45 seconds, price must break that level and hold it for <input
+                type="number"
+                min={1}
+                max={60}
+                value={trendScalpHoldSec}
+                disabled={disabled || !scalpingEnabled || !trendScalpEnabled}
+                onChange={(e) => onChangeTrendHoldSec(Math.max(1, Math.round(Number(e.target.value) || 10)))}
+                className="w-10 h-5 px-1 border rounded text-center text-[11px] font-bold focus:outline-none align-middle"
+                style={{
+                  background: "var(--theme-popup-field-bg)",
+                  color: "var(--theme-popup-text)",
+                  borderColor: "var(--theme-popup-field-border)",
+                }}
+              /> seconds &rarr; BUY. If the candle&apos;s body touches EMA30, the setup is cancelled (wicks may cross).
             </div>
             <div>
-              &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the setup candle&apos;s close. Same Min Tgt + Buffer exit as Live Reversal.
+              &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the setup candle&apos;s close. Same Min Tgt + Buffer exit as Live Reversal. SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{trendScalpSlPoints} pts</span> for {trendScalpSlHoldSec} seconds straight.
             </div>
           </div>
         </div>

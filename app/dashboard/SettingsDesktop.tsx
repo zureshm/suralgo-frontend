@@ -139,6 +139,12 @@ export default function SettingsDesktop() {
   const trendScalpEnabled = watchdogSettings.trendScalpEnabled;
   const scalpingPremiumConfirmPct = watchdogSettings.scalpingPremiumConfirmPct;
   const trendScalpHoldSec = watchdogSettings.trendScalpHoldSec;
+  const liveReversalMinHealthyBody = watchdogSettings.liveReversalMinHealthyBody;
+  const liveReversalSlPoints = watchdogSettings.liveReversalSlPoints;
+  const liveReversalSlHoldSec = watchdogSettings.liveReversalSlHoldSec;
+  const trendScalpMinHealthyBody = watchdogSettings.trendScalpMinHealthyBody;
+  const trendScalpSlPoints = watchdogSettings.trendScalpSlPoints;
+  const trendScalpSlHoldSec = watchdogSettings.trendScalpSlHoldSec;
 
   const [watchdogTab, setWatchdogTab] = useState<"profit" | "negative">("profit");
   const watchdogLoadedRef = useRef(false);
@@ -239,6 +245,12 @@ export default function SettingsDesktop() {
             trendScalpEnabled: Boolean(data.trendScalpEnabled),
             scalpingPremiumConfirmPct: typeof data.scalpingPremiumConfirmPct === "number" ? data.scalpingPremiumConfirmPct : 5,
             trendScalpHoldSec: typeof data.trendScalpHoldSec === "number" ? data.trendScalpHoldSec : 10,
+            liveReversalMinHealthyBody: typeof data.liveReversalMinHealthyBody === "number" ? data.liveReversalMinHealthyBody : 10,
+            liveReversalSlPoints: typeof data.liveReversalSlPoints === "number" ? data.liveReversalSlPoints : 8,
+            liveReversalSlHoldSec: typeof data.liveReversalSlHoldSec === "number" ? data.liveReversalSlHoldSec : 10,
+            trendScalpMinHealthyBody: typeof data.trendScalpMinHealthyBody === "number" ? data.trendScalpMinHealthyBody : 10,
+            trendScalpSlPoints: typeof data.trendScalpSlPoints === "number" ? data.trendScalpSlPoints : 8,
+            trendScalpSlHoldSec: typeof data.trendScalpSlHoldSec === "number" ? data.trendScalpSlHoldSec : 10,
           });
           watchdogLoadedRef.current = true;
         }
@@ -434,6 +446,12 @@ export default function SettingsDesktop() {
           trendScalpEnabled,
           scalpingPremiumConfirmPct,
           trendScalpHoldSec,
+          liveReversalMinHealthyBody,
+          liveReversalSlPoints,
+          liveReversalSlHoldSec,
+          trendScalpMinHealthyBody,
+          trendScalpSlPoints,
+          trendScalpSlHoldSec,
         }),
       }).catch((err) => console.error("Failed to save watchdog settings:", err));
     }, 400);
@@ -456,6 +474,12 @@ export default function SettingsDesktop() {
     trendScalpEnabled,
     scalpingPremiumConfirmPct,
     trendScalpHoldSec,
+    liveReversalMinHealthyBody,
+    liveReversalSlPoints,
+    liveReversalSlHoldSec,
+    trendScalpMinHealthyBody,
+    trendScalpSlPoints,
+    trendScalpSlHoldSec,
   ]);
 
   // Test API key when it changes (or provider changes)

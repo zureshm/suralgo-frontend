@@ -103,6 +103,15 @@
   text-underline-offset: 3px;
 }
 
+.logCount {
+  background: #facc15;
+  color: #000;
+  font-weight: bold;
+  border-radius: 3px;
+  padding: 0 5px;
+  margin-left: 6px;
+}
+
 .rsGold {
   color: var(--theme-log-rs-gold);
   font-weight: bold;

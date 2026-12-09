@@ -10,7 +10,7 @@ import type { ActiveTrade as ActiveTradeType, WaitingTrade } from "../store/Trad
 import { useTradeStore } from "../store/TradeStore";
 import { sortSymbolsByPairs } from "@/lib/symbol-sort";
 import { AutoTriggerRow, AutoExecuteExitRow, LtpRow } from "./TriggerRows";
-import { isBuyLog, isSellLog } from "@/lib/trade-log-helpers";
+import { isBuyLog, isSellLog, collapseLogs } from "@/lib/trade-log-helpers";
 
 function TradeLogsConsole({ logs }: { logs: string[] }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -26,7 +26,7 @@ function TradeLogsConsole({ logs }: { logs: string[] }) {
 
   return (
     <div className={styles.tradeLogs} ref={containerRef}>
-      {logs.map((line, i) => {
+      {collapseLogs(logs).map(({ text: line, count }, i) => {
         const isBuy = isBuyLog(line);
         const isSell = isSellLog(line);
         const lineClass = isBuy
@@ -56,7 +56,7 @@ function TradeLogsConsole({ logs }: { logs: string[] }) {
                     const className = isProfit ? styles.plProfit : styles.plLoss;
                     return `<span class="${className}">${label}: ${plValue}</span>`;
                   }
-                ),
+                ) + (count > 1 ? ` <span class="${styles.logCount}">×${count}</span>` : ""),
             }}
           />
         );

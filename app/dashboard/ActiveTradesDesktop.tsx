@@ -8,7 +8,7 @@ import { useTradeStore } from "../store/TradeStore";
 import { sortSymbolsByPairs } from "@/lib/symbol-sort";
 import { AutoTriggerRow, AutoExecuteExitRow } from "./TriggerRows";
 import { useWatchlist } from "../store/WatchlistContext";
-import { isBuyLog, isSellLog } from "@/lib/trade-log-helpers";
+import { isBuyLog, isSellLog, collapseLogs } from "@/lib/trade-log-helpers";
 
 function TradeLogsConsole({ logs }: { logs: string[] }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -28,7 +28,7 @@ function TradeLogsConsole({ logs }: { logs: string[] }) {
       ref={containerRef}
       style={{ minHeight: 220, maxHeight: 300 }}
     >
-      {logs.map((line, i) => {
+      {collapseLogs(logs).map(({ text: line, count }, i) => {
         const isBuy = isBuyLog(line);
         const isSell = isSellLog(line);
         const lineClass = isBuy
@@ -58,7 +58,7 @@ function TradeLogsConsole({ logs }: { logs: string[] }) {
                     const className = isProfit ? styles.plProfit : styles.plLoss;
                     return `<span class="${className}">${label}: ${plValue}</span>`;
                   }
-                ),
+                ) + (count > 1 ? ` <span class="${styles.logCount}">×${count}</span>` : ""),
             }}
           />
         );
@@ -78,7 +78,7 @@ type TradeLeg = {
 };
 
 const FILL_PRICE_RE = /(?:for |at )₹\s?(\d+(?:\.\d+)?)/;
-const EXIT_LOG_RE = /SELL triggered|REEXIT triggered|SELL manually|MANUAL END CYCLE|STOPLOSS hit|TARGET hit|WATCHDOG|AUTO EXECUTE EXIT|AUTO SELL triggered/i;
+const EXIT_LOG_RE = /SELL triggered|REEXIT triggered|SELL manually|MANUAL END CYCLE|STOPLOSS hit|TARGET hit|SCALP SL hit|WATCHDOG|AUTO EXECUTE EXIT|AUTO SELL triggered/i;
 const ENTRY_LOG_RE = /(?:BUY|BOOMBUY|REENTER|RE-ENTRY)[^₹]*triggered|fired from buffer/i;
 const WATCHDOG_BUY_RE = /WATCHDOG (?:TREND )?SCALPING BUY/i;
 const TRADE_PL_RE = /Trade P\/L: (-?\d+(?:\.\d+)?)/;

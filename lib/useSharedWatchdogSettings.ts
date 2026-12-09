@@ -28,6 +28,12 @@ let sharedWatchdogSettings = {
   trendScalpEnabled: false,
   scalpingPremiumConfirmPct: 5,
   trendScalpHoldSec: 10,
+  liveReversalMinHealthyBody: 10,
+  liveReversalSlPoints: 8,
+  liveReversalSlHoldSec: 10,
+  trendScalpMinHealthyBody: 10,
+  trendScalpSlPoints: 8,
+  trendScalpSlHoldSec: 10,
 };
 
 // Subscribers to changes
