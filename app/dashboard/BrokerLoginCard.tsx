@@ -594,7 +594,9 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
           const margin = sessions[activeBroker].funds[AVAILABLE_MARGIN_KEY[activeBroker]] ?? 0;
           const color = margin < 0 ? "text-red-600 dark:text-red-400" : margin > 0 ? "text-green-600 dark:text-green-400" : "text-foreground";
           return (
-            <span className="ml-[10px] text-lg">
+            <span className="ml-[10px] flex items-center gap-2.5 text-lg">
+              <span className="h-7 w-px" style={{ background: "var(--theme-popup-field-border)" }} />
+              <img src={BROKER_CONFIG[activeBroker].logo} alt={BROKER_CONFIG[activeBroker].name} className="h-10 w-10 object-contain rounded-lg p-1 bg-white border border-black/10 shrink-0" />
               <span className="text-muted-foreground">Available Margin: </span>
               <span className={`font-bold ${color}`}>{formatCurrency(margin)}</span>
             </span>
