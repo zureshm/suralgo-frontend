@@ -1,4 +1,5 @@
 import http from "http";
+import https from "https";
 import crypto from "crypto";
 import type { Socket } from "net";
 
@@ -18,6 +19,17 @@ let currentCandle: NiftyCandle | null = null;
 
 export function getNiftyLive() {
   return { open: niftyOpen, ltp: niftyLtp };
+}
+
+export function getNiftyCandleState() {
+  const prevCandle = completedCandles.length > 0 ? completedCandles[completedCandles.length - 1] : null;
+  return {
+    prevCandle,
+    currentCandle,
+    completedCandles,
+    open: niftyOpen,
+    ltp: niftyLtp,
+  };
 }
 
 function calculateEMA(prices: number[], period: number): number[] {
@@ -148,23 +160,58 @@ export function checkNiftyReEntryFilter(symbol: string): { allowed: boolean; rea
 // Uses Node built-in http + crypto only (no ws package).
 // Parses RFC 6455 frames to receive Nifty 50 live candle data.
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:2000";
-const NIFTY50_WS_URL = new URL(API_BASE_URL.replace(/^http/, "ws") + "/ws/nifty50");
+// Feed base: optional INTERNAL_FEED_URL (e.g. http://127.0.0.1:2000 on the
+// server) else the public API base. Protocol-aware: https/wss use the https
+// module — the old code used `http` for an https URL and failed silently,
+// so NIFTY candles never loaded and the Scalp Dog never ran.
+const INTERNAL_FEED_URL = process.env.INTERNAL_FEED_URL;
+const API_BASE_URL = INTERNAL_FEED_URL || process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:2000";
+const NIFTY50_WS_URL = new URL(
+  INTERNAL_FEED_URL
+    ? INTERNAL_FEED_URL.replace(/^http/, "ws") + "/ws/nifty50"
+    : process.env.NEXT_PUBLIC_NIFTY50_WS_URL || API_BASE_URL.replace(/^http/, "ws") + "/ws/nifty50",
+);
+const WS_SECURE = NIFTY50_WS_URL.protocol === "wss:";
 
 let wsSocket: Socket | null = null;
 let wsReq: http.ClientRequest | null = null;
 let wsReconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let wsBuffer = Buffer.alloc(0);
 const wsDisposed = false;
+let lastWsError = "";
+
+function logWsError(msg: string) {
+  if (msg === lastWsError) return; // don't spam the same failure every 3s
+  lastWsError = msg;
+  console.error(`[nifty-live] ${msg}`);
+}
+
+function fetchNiftyRestSnapshot() {
+  fetch(API_BASE_URL + "/nifty50-candles")
+    .then((r) => r.json())
+    .then((d) => {
+      if (Array.isArray(d.completedCandles)) completedCandles = d.completedCandles;
+      if (d.currentCandle) {
+        currentCandle = d.currentCandle;
+        if (typeof d.currentCandle.open === "number" && typeof d.currentCandle.close === "number") {
+          niftyOpen = d.currentCandle.open;
+          niftyLtp = d.currentCandle.close;
+        }
+      }
+      console.log(`[nifty-live] REST snapshot loaded from ${API_BASE_URL}: ${completedCandles.length} candles, current ${currentCandle?.time ?? "-"}`);
+    })
+    .catch((e) => logWsError(`REST snapshot failed (${API_BASE_URL}/nifty50-candles): ${e?.message ?? e}`));
+}
 
 function connectNiftyWs() {
   if (wsDisposed) return;
+  fetchNiftyRestSnapshot();
 
   const key = crypto.randomBytes(16).toString("base64");
 
   const options: http.RequestOptions = {
     hostname: NIFTY50_WS_URL.hostname,
-    port: NIFTY50_WS_URL.port || "80",
+    port: NIFTY50_WS_URL.port || (WS_SECURE ? "443" : "80"),
     path: NIFTY50_WS_URL.pathname,
     method: "GET",
     headers: {
@@ -175,14 +222,17 @@ function connectNiftyWs() {
     },
   };
 
-  wsReq = http.request(options, (res) => {
+  wsReq = (WS_SECURE ? https : http).request(options, (res) => {
     // If we get a normal HTTP response (not upgrade), reconnect
+    logWsError(`WS ${NIFTY50_WS_URL.href} returned HTTP ${res.statusCode} instead of upgrade — retrying`);
     res.resume();
     scheduleReconnect();
   });
 
   wsReq.on("upgrade", (res, socket, head) => {
-    wsSocket = socket;
+    console.log(`[nifty-live] WebSocket connected to ${NIFTY50_WS_URL.href}`);
+    lastWsError = "";
+    wsSocket = socket as Socket;
     wsBuffer = Buffer.alloc(0);
     if (head && head.length > 0) {
       wsBuffer = Buffer.from(head);
@@ -204,7 +254,8 @@ function connectNiftyWs() {
     });
   });
 
-  wsReq.on("error", () => {
+  wsReq.on("error", (e) => {
+    logWsError(`WS ${NIFTY50_WS_URL.href} error: ${e?.message ?? e} — retrying`);
     scheduleReconnect();
   });
 

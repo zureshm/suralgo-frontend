@@ -76,6 +76,7 @@ export type WaitingTrade = {
   triggerMaxPrice?: number;
   autoTriggerBuyPrice?: number;
   autoTriggerBuyMode?: "on" | "below";
+  scalpDog?: boolean;
 };
 
 // active trade shown in top running-trade card after strategy triggers it
@@ -145,6 +146,7 @@ export type ActiveTrade = {
   reEntryMinTargetTrigger: number;
   reEntryMinTargetTrailing: boolean;
   isReEntryCycle?: boolean;
+  scalpKind?: "reversal" | "trend";
   reEntryExitPrice?: number;
   reEntrySellTime?: string;
   reEntryReason?: string;
@@ -162,6 +164,7 @@ export type ActiveTrade = {
   autoTriggerBuyPrice?: number;
   autoTriggerBuyMode?: "on" | "below";
   autoExecuteExitPrice?: number;
+  scalpDog?: boolean;
 };
 
 export type AiSuggestion = {
@@ -307,7 +310,11 @@ type TradeStoreValue = {
     aiSymbolEnabled?: Record<string, boolean>;
     aiRegime?: Record<string, { regime: string; confidence: number }>;
     niftySignalBinding?: Record<string, string>;
+    scalpingWatchdogArmed?: boolean;
   }) => void;
+
+  // Scalp Dog — master switch armed (watchdog + scalping both ON)
+  scalpingWatchdogArmed: boolean;
 
   // AI Guard
   aiSuggestions: AiSuggestion[];
@@ -395,6 +402,7 @@ export function TradeStoreProvider({
   const [aiGuardActive, setAiGuardActive] = useState(false);
   const [aiSymbolEnabled, setAiSymbolEnabled] = useState<Record<string, boolean>>({});
   const [niftySignalBindings, setNiftySignalBindings] = useState<Record<string, string>>({});
+  const [scalpingWatchdogArmed, setScalpingWatchdogArmed] = useState(false);
   const [aiRegime, setAiRegime] = useState<Record<string, { regime: string; confidence: number }>>({});
 
   // Track whether we've done the initial sync from server
@@ -950,6 +958,7 @@ export function TradeStoreProvider({
     aiSymbolEnabled?: Record<string, boolean>;
     aiRegime?: Record<string, { regime: string; confidence: number }>;
     niftySignalBinding?: Record<string, string>;
+    scalpingWatchdogArmed?: boolean;
   }) => {
     // On first sync (page load/refresh), populate waitingTrades from server.
     // After that, waitingTrades is frontend-owned — only remove trades that
@@ -1024,6 +1033,9 @@ export function TradeStoreProvider({
     if (state.niftySignalBinding) {
       setNiftySignalBindings((prev) => sameContent(prev, state.niftySignalBinding) ? prev : state.niftySignalBinding!);
     }
+    if (typeof state.scalpingWatchdogArmed === "boolean") {
+      setScalpingWatchdogArmed(state.scalpingWatchdogArmed);
+    }
   }, []);
 
   const value = useMemo(
@@ -1064,11 +1076,13 @@ export function TradeStoreProvider({
       aiSymbolEnabled,
       aiRegime,
       niftySignalBindings,
+      scalpingWatchdogArmed,
     }),
     [
       selection, forceBuyEnabled, desktopViewEnabled, waitingTrades, activeTrades, tradeHistory,
       syncFromServer, initializedSymbols, symbolHistoryStatus, aiSuggestions,
       aiGuardActive, aiSymbolEnabled, aiRegime, niftySignalBindings,
+      scalpingWatchdogArmed,
       activateWaitingTrade, addTradeHistoryEntry, addWaitingTradeFromSelection,
       completeActiveTrade, completeCycleWithoutExit, getLastStrategyCandleTime,
       logManualExit, removeTradeAndFreeSymbol, removeWaitingTrade,

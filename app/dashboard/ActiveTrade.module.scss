@@ -151,6 +151,20 @@
   word-break: break-word;
 }
 
+.logBuy {
+  text-decoration: underline;
+  text-decoration-color: var(--theme-log-pl-profit, #22c55e);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+.logSell {
+  text-decoration: underline;
+  text-decoration-color: var(--theme-log-pl-loss, #ef4444);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
 .rsGold {
   color: var(--theme-log-rs-gold);
   font-weight: bold;

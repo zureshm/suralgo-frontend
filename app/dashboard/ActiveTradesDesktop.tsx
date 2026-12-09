@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState, useRef, type CSSProperties } from "react";
-import { Activity, Zap, XCircle, Loader2, AlertTriangle, SkipForward, RefreshCw, Play, TrendingUp, CheckCircle2 } from "lucide-react";
+import { Activity, Zap, XCircle, Loader2, AlertTriangle, SkipForward, RefreshCw, Play, TrendingUp, CheckCircle2, Dog } from "lucide-react";
 import styles from "./ActiveTrade.module.scss";
 import type { ActiveTrade as ActiveTradeType, WaitingTrade } from "../store/TradeStore";
 import { useTradeStore } from "../store/TradeStore";
 import { sortSymbolsByPairs } from "@/lib/symbol-sort";
 import { AutoTriggerRow, AutoExecuteExitRow } from "./TriggerRows";
 import { useWatchlist } from "../store/WatchlistContext";
+import { isBuyLog, isSellLog } from "@/lib/trade-log-helpers";
 
 function TradeLogsConsole({ logs }: { logs: string[] }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -27,31 +28,41 @@ function TradeLogsConsole({ logs }: { logs: string[] }) {
       ref={containerRef}
       style={{ minHeight: 220, maxHeight: 300 }}
     >
-      {logs.map((line, i) => (
-        <div
-          key={i}
-          className={styles.logLine}
-          dangerouslySetInnerHTML={{
-            __html: line
-              .replace(
-                /₹ ?(\d+(?:\.\d+)?)/g,
-                `<span class="${styles.rsGold}">₹$1</span>`
-              )
-              .replace(
-                /at (\d{2}:\d{2}(?::\d{2})?)/g,
-                `at <span class="${styles.cyanTime}">$1</span>`
-              )
-              .replace(
-                /(Trade P\/L|Total P\/L): (-?\d+(?:\.\d+)?)/g,
-                (match, label, plValue) => {
-                  const isProfit = !plValue.startsWith("-");
-                  const className = isProfit ? styles.plProfit : styles.plLoss;
-                  return `<span class="${className}">${label}: ${plValue}</span>`;
-                }
-              ),
-          }}
-        />
-      ))}
+      {logs.map((line, i) => {
+        const isBuy = isBuyLog(line);
+        const isSell = isSellLog(line);
+        const lineClass = isBuy
+          ? `${styles.logLine} ${styles.logBuy}`
+          : isSell
+          ? `${styles.logLine} ${styles.logSell}`
+          : styles.logLine;
+
+        return (
+          <div
+            key={i}
+            className={lineClass}
+            dangerouslySetInnerHTML={{
+              __html: line
+                .replace(
+                  /₹ ?(\d+(?:\.\d+)?)/g,
+                  `<span class="${styles.rsGold}">₹$1</span>`
+                )
+                .replace(
+                  /at (\d{2}:\d{2}(?::\d{2})?)/g,
+                  `at <span class="${styles.cyanTime}">$1</span>`
+                )
+                .replace(
+                  /(Trade P\/L|Total P\/L): (-?\d+(?:\.\d+)?)/g,
+                  (match, label, plValue) => {
+                    const isProfit = !plValue.startsWith("-");
+                    const className = isProfit ? styles.plProfit : styles.plLoss;
+                    return `<span class="${className}">${label}: ${plValue}</span>`;
+                  }
+                ),
+            }}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -69,6 +80,7 @@ type TradeLeg = {
 const FILL_PRICE_RE = /(?:for |at )₹\s?(\d+(?:\.\d+)?)/;
 const EXIT_LOG_RE = /SELL triggered|REEXIT triggered|SELL manually|MANUAL END CYCLE|STOPLOSS hit|TARGET hit|WATCHDOG|AUTO EXECUTE EXIT|AUTO SELL triggered/i;
 const ENTRY_LOG_RE = /(?:BUY|BOOMBUY|REENTER|RE-ENTRY)[^₹]*triggered|fired from buffer/i;
+const WATCHDOG_BUY_RE = /WATCHDOG (?:TREND )?SCALPING BUY/i;
 const TRADE_PL_RE = /Trade P\/L: (-?\d+(?:\.\d+)?)/;
 const CYCLE_DONE_RE = /^Cycle \d+\/\d+ completed/;
 const LOG_TIME_RE = /at (\d{1,2}:\d{2}(?::\d{2})?)/g;
@@ -93,6 +105,12 @@ function parseTradeLegs(logs: string[]): TradeLeg[] {
     const price = Number(priceMatch[1]);
     const timeMatches = [...line.matchAll(LOG_TIME_RE)];
     const time = timeMatches.length ? timeMatches[timeMatches.length - 1][1] : undefined;
+    if (WATCHDOG_BUY_RE.test(line)) {
+      if (open) open.running = false;
+      open = { buyPrice: price, buyTime: time, running: true };
+      legs.push(open);
+      continue;
+    }
     if (EXIT_LOG_RE.test(line)) {
       if (open) {
         open.sellPrice = price;
@@ -243,7 +261,7 @@ export default function ActiveTradesDesktop({
   onCancelWaiting,
 }: Props) {
   const [mounted, setMounted] = useState(false);
-  const { removeTradeAndFreeSymbol, forceBuyEnabled, initializedSymbols, symbolHistoryStatus, aiSuggestions, aiGuardActive, aiRegime, aiSymbolEnabled, niftySignalBindings } = useTradeStore();
+  const { removeTradeAndFreeSymbol, forceBuyEnabled, initializedSymbols, symbolHistoryStatus, aiSuggestions, aiGuardActive, aiRegime, aiSymbolEnabled, niftySignalBindings, scalpingWatchdogArmed } = useTradeStore();
 
   const [pendingAction, setPendingAction] = useState<Record<string, "force-buy" | "end-cycle">>({});
   const [addedAtMap, setAddedAtMap] = useState<Record<string, number>>({});
@@ -582,10 +600,20 @@ export default function ActiveTradesDesktop({
 
               {/* Trade Configuration */}
               <div className={styles.tradeConfig}>
-                <div className="text-xs" style={{ color: "var(--theme-text-gray-500)" }}>
-                  Trades: {t.numberOfTrades} | SL: {t.stopLossNumberEnabled ? t.stopLossNumber : "OFF"} | Target: {t.targetPointsEnabled ? t.targetPoints : "OFF"} | TSL: {t.trailingAfterTargetEnabled ? t.trailingAfterTarget : "OFF"}
-                  {t.minToHoldEnabled && ` | Min Target: ${t.minToHold}`}
-                  {` | LTP: ${getLtp(t.symbol) ?? "—"} | Lot: ${t.lotSize} (${t.lotValue})`}
+                <div className="text-xs" style={{ color: "var(--theme-text-gray-500)", display: "flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
+                  <span>
+                    Trades: {t.numberOfTrades} | SL: {t.stopLossNumberEnabled ? t.stopLossNumber : "OFF"} | Tgt: {t.targetPointsEnabled ? t.targetPoints : "OFF"} | TSL: {t.trailingAfterTargetEnabled ? t.trailingAfterTarget : "OFF"}
+                    {t.minToHoldEnabled && ` | Min Tgt: ${t.minToHold}`}
+                    {` | LTP: ${getLtp(t.symbol) ?? "—"} | Lot: ${t.lotSize} (${t.lotValue})`}
+                  </span>
+                  {t.scalpDog && scalpingWatchdogArmed && !t.inPosition && (
+                    <span
+                      title="Scalp Dog watching this symbol"
+                      style={{ display: "inline-flex", alignItems: "center", marginLeft: 6, color: "#f59e0b" }}
+                    >
+                      <Dog size={13} strokeWidth={2.2} />
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -765,10 +793,20 @@ export default function ActiveTradesDesktop({
 
                 {/* Trade Configuration for Waiting Trades */}
                 <div className={styles.tradeConfig}>
-                  <div className="text-xs" style={{ color: "var(--theme-text-gray-500)" }}>
-                    Trades: {t.numberOfTrades} | SL: {t.stopLossNumberEnabled ? t.stopLossNumber : "OFF"} | Target: {t.targetPointsEnabled ? t.targetPoints : "OFF"} | TSL: {t.trailingAfterTargetEnabled ? t.trailingAfterTarget : "OFF"}
-                    {t.minToHoldEnabled && ` | Min Target: ${t.minToHold}`}
-                    {` | LTP: ${getLtp(t.symbol) ?? "—"} | Lot: ${t.lotSize} (${t.lotValue})`}
+                  <div className="text-xs" style={{ color: "var(--theme-text-gray-500)", display: "flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
+                    <span>
+                      Trades: {t.numberOfTrades} | SL: {t.stopLossNumberEnabled ? t.stopLossNumber : "OFF"} | Tgt: {t.targetPointsEnabled ? t.targetPoints : "OFF"} | TSL: {t.trailingAfterTargetEnabled ? t.trailingAfterTarget : "OFF"}
+                      {t.minToHoldEnabled && ` | Min Tgt: ${t.minToHold}`}
+                      {` | LTP: ${getLtp(t.symbol) ?? "—"} | Lot: ${t.lotSize} (${t.lotValue})`}
+                    </span>
+                    {t.scalpDog && scalpingWatchdogArmed && (
+                      <span
+                        title="Scalp Dog watching this symbol"
+                        style={{ display: "inline-flex", alignItems: "center", marginLeft: 6, color: "#f59e0b" }}
+                      >
+                        <Dog size={13} strokeWidth={2.2} />
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
