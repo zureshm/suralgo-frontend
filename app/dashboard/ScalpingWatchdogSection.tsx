@@ -45,6 +45,7 @@ export default function ScalpingWatchdogSection({
   const liveReversalEnabled = scalpSettings.liveReversalEnabled;
   const trendScalpEnabled = scalpSettings.trendScalpEnabled;
   const scalpingPremiumConfirmPct = scalpSettings.scalpingPremiumConfirmPct;
+  const scalpingMinTargetHoldSec = scalpSettings.scalpingMinTargetHoldSec;
   const trendScalpHoldSec = scalpSettings.trendScalpHoldSec;
   const liveReversalMinHealthyBody = scalpSettings.liveReversalMinHealthyBody;
   const liveReversalSlPoints = scalpSettings.liveReversalSlPoints;
@@ -59,6 +60,7 @@ export default function ScalpingWatchdogSection({
   const onToggleLiveReversal = (val: boolean) => updateScalpSettings({ liveReversalEnabled: val });
   const onToggleTrendScalp = (val: boolean) => updateScalpSettings({ trendScalpEnabled: val });
   const onChangePremiumConfirmPct = (val: number) => updateScalpSettings({ scalpingPremiumConfirmPct: val });
+  const onChangeMinTargetHoldSec = (val: number) => updateScalpSettings({ scalpingMinTargetHoldSec: val });
   const onChangeTrendHoldSec = (val: number) => updateScalpSettings({ trendScalpHoldSec: val });
   const onChangeLiveMinHealthyBody = (val: number) => updateScalpSettings({ liveReversalMinHealthyBody: val });
   const onChangeLiveSlPoints = (val: number) => updateScalpSettings({ liveReversalSlPoints: val });
@@ -452,6 +454,35 @@ export default function ScalpingWatchdogSection({
             </div>
           </div>
 
+          {/* Min Target Trigger Hold */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+              MinTgt Trigger Hold For:
+            </span>
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                min={1}
+                max={600}
+                value={scalpingMinTargetHoldSec}
+                disabled={disabled || !scalpingEnabled}
+                onChange={(e) => onChangeMinTargetHoldSec(Math.max(1, Number(e.target.value) || 10))}
+                className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                style={{
+                  background: "var(--theme-popup-bg)",
+                  color: "var(--theme-popup-text)",
+                  borderColor: "var(--theme-popup-field-border)",
+                }}
+              />
+              <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                sec
+              </span>
+            </div>
+          </div>
+
+          {/* separator */}
+          <span className="text-xs" style={{ color: "var(--theme-popup-label)" }}>|</span>
+
           {/* Premium Confirm % */}
           <div className="flex items-center gap-2">
             <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
@@ -585,7 +616,7 @@ export default function ScalpingWatchdogSection({
           {/* Scalp SL Hold — Live Reversal */}
           <div className="flex items-center gap-2">
             <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
-              SL Hold:
+              SL Trigger Hold For:
             </span>
             <div className="flex items-center gap-1">
               <input
@@ -623,7 +654,7 @@ export default function ScalpingWatchdogSection({
             &bull; <span className="font-semibold text-emerald-400">C) Engulfing reversal extended:</span> same as B, but with 2&ndash;5 small middle candles between base and engulfing candle. Each middle body &lt; {liveReversalMinHealthyBody} pts or &le; 60% of base body, and must stay below the red base open (wicks allowed). Mirrored for PE (stay above green base open).
           </div>
           <div>
-            &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the previous candle&apos;s close, plus a 2-tick backtrack on live option LTP. Min Target (live LTP): arms at <span className="font-bold text-emerald-400">+{scalpingTargetPoints + scalpingTargetBuffer} pts</span>, exits if it falls back to <span className="font-bold text-emerald-400">+{scalpingTargetPoints} pts</span>. SL: exits if LTP holds &le; <span className="font-bold text-rose-400">&minus;{liveReversalSlPoints} pts</span> for {liveReversalSlHoldSec}s straight.
+            &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the previous candle&apos;s close, plus a 2-tick backtrack on live option LTP. Min Target (live LTP): arms at <span className="font-bold text-emerald-400">+{scalpingTargetPoints + scalpingTargetBuffer} pts</span>, exits if it holds at/below <span className="font-bold text-emerald-400">+{scalpingTargetPoints} pts</span> for {scalpingMinTargetHoldSec}s. SL: exits if LTP holds &le; <span className="font-bold text-rose-400">&minus;{liveReversalSlPoints} pts</span> for {liveReversalSlHoldSec}s straight.
           </div>
         </div>
       </div>
@@ -733,7 +764,7 @@ export default function ScalpingWatchdogSection({
             {/* Scalp SL Hold — Trend Following */}
             <div className="flex items-center gap-2">
               <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
-                SL Hold:
+                SL Trigger Hold For:
               </span>
               <div className="flex items-center gap-1">
                 <input
@@ -784,7 +815,7 @@ export default function ScalpingWatchdogSection({
               /> seconds &rarr; BUY. If the candle&apos;s body touches EMA30, the setup is cancelled (wicks may cross).
             </div>
             <div>
-              &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the setup candle&apos;s close. Same Min Tgt + Buffer exit as Live Reversal. SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{trendScalpSlPoints} pts</span> for {trendScalpSlHoldSec} seconds straight.
+              &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the setup candle&apos;s close. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{trendScalpSlPoints} pts</span> for {trendScalpSlHoldSec} seconds straight.
             </div>
           </div>
         </div>

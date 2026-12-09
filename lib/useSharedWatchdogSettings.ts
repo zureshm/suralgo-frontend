@@ -27,6 +27,7 @@ let sharedWatchdogSettings = {
   liveReversalEnabled: true,
   trendScalpEnabled: false,
   scalpingPremiumConfirmPct: 5,
+  scalpingMinTargetHoldSec: 10,
   trendScalpHoldSec: 10,
   liveReversalMinHealthyBody: 10,
   liveReversalSlPoints: 8,

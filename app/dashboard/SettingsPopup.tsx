@@ -122,6 +122,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
   const liveReversalEnabled = watchdogSettings.liveReversalEnabled;
   const trendScalpEnabled = watchdogSettings.trendScalpEnabled;
   const scalpingPremiumConfirmPct = watchdogSettings.scalpingPremiumConfirmPct;
+  const scalpingMinTargetHoldSec = watchdogSettings.scalpingMinTargetHoldSec;
   const trendScalpHoldSec = watchdogSettings.trendScalpHoldSec;
   const liveReversalMinHealthyBody = watchdogSettings.liveReversalMinHealthyBody;
   const liveReversalSlPoints = watchdogSettings.liveReversalSlPoints;
@@ -231,6 +232,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
             liveReversalEnabled: typeof data.liveReversalEnabled === "boolean" ? data.liveReversalEnabled : true,
             trendScalpEnabled: Boolean(data.trendScalpEnabled),
             scalpingPremiumConfirmPct: typeof data.scalpingPremiumConfirmPct === "number" ? data.scalpingPremiumConfirmPct : 5,
+            scalpingMinTargetHoldSec: typeof data.scalpingMinTargetHoldSec === "number" ? data.scalpingMinTargetHoldSec : 10,
             trendScalpHoldSec: typeof data.trendScalpHoldSec === "number" ? data.trendScalpHoldSec : 10,
             liveReversalMinHealthyBody: typeof data.liveReversalMinHealthyBody === "number" ? data.liveReversalMinHealthyBody : 10,
             liveReversalSlPoints: typeof data.liveReversalSlPoints === "number" ? data.liveReversalSlPoints : 8,
@@ -410,6 +412,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
           liveReversalEnabled,
           trendScalpEnabled,
           scalpingPremiumConfirmPct,
+          scalpingMinTargetHoldSec,
           trendScalpHoldSec,
           liveReversalMinHealthyBody,
           liveReversalSlPoints,
@@ -438,6 +441,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
     liveReversalEnabled,
     trendScalpEnabled,
     scalpingPremiumConfirmPct,
+    scalpingMinTargetHoldSec,
     trendScalpHoldSec,
     liveReversalMinHealthyBody,
     liveReversalSlPoints,

@@ -656,6 +656,7 @@ export interface WatchdogSettings {
   trendScalpMinHealthyBody?: number;
   trendScalpSlPoints?: number;
   trendScalpSlHoldSec?: number;
+  scalpingMinTargetHoldSec?: number;
 }
 
 const DEFAULT_WATCHDOG_CHECKPOINTS: WatchdogCheckpoint[] = [
@@ -692,10 +693,15 @@ let liveReversalSlHoldSec = 10;
 let trendScalpMinHealthyBody = 10;
 let trendScalpSlPoints = 8;
 let trendScalpSlHoldSec = 10;
+let scalpingMinTargetHoldSec = 10;
 
 // Per-position scalp SL hold tracking — positionKey → ms timestamp of when
 // LTP first went to/below the scalp SL level. Resets whenever price recovers.
 const scalpSlHoldStart: Record<string, number> = {};
+
+// Per-position min-target hold tracking — positionKey → ms timestamp of when
+// price first fell to/below the armed min-target floor. Resets on bounce back.
+const minTargetHoldStart: Record<string, number> = {};
 
 // Symbols whose active position was filled via an AI buffer fire — value is the fill time (epoch ms).
 // The AI-buffer SL watch arms only for the entry candle + next candle, then self-expires.
@@ -725,6 +731,7 @@ export function getWatchdogSettings(): WatchdogSettings {
     trendScalpMinHealthyBody,
     trendScalpSlPoints,
     trendScalpSlHoldSec,
+    scalpingMinTargetHoldSec,
   };
 }
 
@@ -791,6 +798,9 @@ export function setWatchdogSettings(settings: Partial<WatchdogSettings>) {
   }
   if (typeof settings.trendScalpSlHoldSec === "number" && Number.isFinite(settings.trendScalpSlHoldSec)) {
     trendScalpSlHoldSec = Math.max(1, Math.round(settings.trendScalpSlHoldSec));
+  }
+  if (typeof settings.scalpingMinTargetHoldSec === "number" && Number.isFinite(settings.scalpingMinTargetHoldSec)) {
+    scalpingMinTargetHoldSec = Math.max(1, Math.round(settings.scalpingMinTargetHoldSec));
   }
   if (Array.isArray(settings.watchdogCheckpoints)) {
     watchdogCheckpoints = settings.watchdogCheckpoints.slice(0, DEFAULT_WATCHDOG_CHECKPOINTS.length).map((cp, idx) => ({
@@ -1199,6 +1209,7 @@ function loadState() {
       trendScalpMinHealthyBody = typeof data.trendScalpMinHealthyBody === "number" && Number.isFinite(data.trendScalpMinHealthyBody) ? Math.max(1, data.trendScalpMinHealthyBody) : scalpingMinHealthyBody;
       if (typeof data.trendScalpSlPoints === "number" && Number.isFinite(data.trendScalpSlPoints)) trendScalpSlPoints = Math.max(0, data.trendScalpSlPoints);
       if (typeof data.trendScalpSlHoldSec === "number" && Number.isFinite(data.trendScalpSlHoldSec)) trendScalpSlHoldSec = Math.max(1, Math.round(data.trendScalpSlHoldSec));
+      if (typeof data.scalpingMinTargetHoldSec === "number" && Number.isFinite(data.scalpingMinTargetHoldSec)) scalpingMinTargetHoldSec = Math.max(1, Math.round(data.scalpingMinTargetHoldSec));
       if (Array.isArray(data.watchdogCheckpoints)) {
         watchdogCheckpoints = data.watchdogCheckpoints.slice(0, DEFAULT_WATCHDOG_CHECKPOINTS.length).map((cp: { points?: unknown; breakBelow?: unknown; trailing?: unknown }, idx: number) => ({
           points: typeof cp.points === "number" ? cp.points : (DEFAULT_WATCHDOG_CHECKPOINTS[idx]?.points ?? 0),
@@ -1302,6 +1313,7 @@ function persistState() {
       trendScalpMinHealthyBody,
       trendScalpSlPoints,
       trendScalpSlHoldSec,
+      scalpingMinTargetHoldSec,
 
       niftySignalBinding,
 
@@ -1360,6 +1372,10 @@ function cleanupStaleState() {
 
   for (const key of Object.keys(scalpSlHoldStart)) {
     if (!validPositionKeys.has(key)) delete scalpSlHoldStart[key];
+  }
+
+  for (const key of Object.keys(minTargetHoldStart)) {
+    if (!validPositionKeys.has(key)) delete minTargetHoldStart[key];
   }
 }
 
@@ -1613,6 +1629,7 @@ function activateWaitingTrade(symbol: string, entryPrice: string, logLine: strin
   armedPositions.delete(newPositionKey);
   trailingArmedPositions.delete(newPositionKey);
   delete scalpSlHoldStart[newPositionKey];
+  delete minTargetHoldStart[newPositionKey];
 
   const newActive: ActiveTrade = {
 
@@ -2144,6 +2161,7 @@ function updateActiveTradeBuy(symbol: string, entryPrice: string, logLine: strin
   armedPositions.delete(newPositionKey);
   trailingArmedPositions.delete(newPositionKey);
   delete scalpSlHoldStart[newPositionKey];
+  delete minTargetHoldStart[newPositionKey];
 
   const matchedTrade = activeTrades.find((t) => t.symbol === symbol && t.status === "ACTIVE");
 
@@ -3601,7 +3619,7 @@ function handleLtpMonitoring(ltpMap: Record<string, number>, marketTime?: string
       if (!trailingArmedPositions.has(positionKey)) {
         if (minTargetArmPrice >= activationLevel) {
           trailingArmedPositions.add(positionKey);
-          addLogToActive(trade.symbol, `${trade.scalpKind === "trend" ? "TREND SCALP " : trade.scalpKind === "reversal" ? "REVERSAL SCALP " : ""}${useReEntryMinTarget ? "ReEntry " : ""}Minimum target armed at ₹${minTargetArmPrice.toFixed(2)} (activation: ₹${activationLevel.toFixed(2)}) at ${currentTime}`);
+          addLogToActive(trade.symbol, `${trade.scalpKind === "trend" ? "TREND SCALP " : trade.scalpKind === "reversal" ? "REVERSAL SCALP " : ""}${useReEntryMinTarget ? "ReEntry " : ""}Minimum target armed at ₹${minTargetArmPrice.toFixed(2)} (activation: ₹${activationLevel.toFixed(2)}${trade.scalpKind !== undefined && scalpingMinTargetHoldSec > 0 ? `, exits after ${scalpingMinTargetHoldSec}s hold below ₹${trailLevel.toFixed(2)}` : ""}) at ${currentTime}`);
           persistState();
         }
       } else {
@@ -3619,6 +3637,20 @@ function handleLtpMonitoring(ltpMap: Record<string, number>, marketTime?: string
         if (hasRealCloseAfterBuy && minTargetTriggerPrice <= minTargetFloor) {
           if (effectiveSLEnabled && effectiveSL > 0 && trailedSLLevel > minTargetFloor) {
             // Defer to Trailing SL check below
+          } else if (trade.scalpKind !== undefined && scalpingMinTargetHoldSec > 0) {
+            // Scalp trades: price must hold at/below the floor for the
+            // configured seconds before the min-target exit fires.
+            const holdStart = minTargetHoldStart[positionKey];
+            if (!holdStart) {
+              minTargetHoldStart[positionKey] = Date.now();
+            } else if (Date.now() - holdStart >= scalpingMinTargetHoldSec * 1000) {
+              const exitPrice = Math.min(minTargetTriggerPrice, minTargetFloor);
+              triggeredPositions.add(positionKey);
+              trailingArmedPositions.delete(positionKey);
+              delete minTargetHoldStart[positionKey];
+              completeCycleWithoutExit(trade.symbol, String(exitPrice), `${trade.scalpKind === "trend" ? "TREND SCALP " : trade.scalpKind === "reversal" ? "REVERSAL SCALP " : ""}${useReEntryMinTarget ? "ReEntry " : ""}${effectiveMinTrailing ? "TRAILING MIN TARGET" : "MINIMUM TARGET"} hit for ₹${exitPrice.toFixed(2)} (held ≥${scalpingMinTargetHoldSec}s below floor ₹${minTargetFloor.toFixed(2)}) at ${currentTime}${pxSrc(useCloseForMinTrigger)}`);
+              continue;
+            }
           } else {
             const exitPrice = Math.min(minTargetTriggerPrice, minTargetFloor);
             triggeredPositions.add(positionKey);
@@ -3626,6 +3658,8 @@ function handleLtpMonitoring(ltpMap: Record<string, number>, marketTime?: string
             completeCycleWithoutExit(trade.symbol, String(exitPrice), `${trade.scalpKind === "trend" ? "TREND SCALP " : trade.scalpKind === "reversal" ? "REVERSAL SCALP " : ""}${useReEntryMinTarget ? "ReEntry " : ""}${effectiveMinTrailing ? "TRAILING MIN TARGET" : "MINIMUM TARGET"} hit for ₹${exitPrice.toFixed(2)} at ${currentTime}${pxSrc(useCloseForMinTrigger)}`);
             continue;
           }
+        } else {
+          delete minTargetHoldStart[positionKey];
         }
       }
     } else {
