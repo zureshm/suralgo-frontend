@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -92,6 +92,9 @@ const FUND_ROWS_MAP: Record<BrokerType, typeof ANGELONE_FUND_ROWS> = {
 
 export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean }) {
   const [selectedBroker, setSelectedBroker] = useState<BrokerType>("flattrade");
+  // Set when the auth-redirect URL names a broker — beats the async
+  // session-init selection below.
+  const brokerPickedFromUrl = useRef(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [openTooltip, setOpenTooltip] = useState<string | null>(null);
@@ -190,6 +193,7 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
           .then((data) => {
             const active = brokerFromUrl(data.url);
             setActiveBroker(active);
+            if (brokerPickedFromUrl.current) return;
             if (active && found[active]) {
               setSelectedBroker(active);
             } else {
@@ -198,6 +202,7 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
             }
           })
           .catch(() => {
+            if (brokerPickedFromUrl.current) return;
             const first = Object.keys(found)[0] as BrokerType | undefined;
             if (first) setSelectedBroker(first);
           });
@@ -233,20 +238,8 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
       null;
     const brokerParam = searchParams.get("broker");
 
-    if (code) {
-      setFtRequestCode(code);
-      setSelectedBroker("flattrade");
-
-      // Restore API key and secret from localStorage
-      const savedKey = localStorage.getItem("ft_pending_apiKey");
-      const savedSecret = localStorage.getItem("ft_pending_apiSecret");
-      if (savedKey) setFtApiKey(savedKey);
-      if (savedSecret) setFtApiSecret(savedSecret);
-
-      // Clean up
-      localStorage.removeItem("ft_pending_apiKey");
-      localStorage.removeItem("ft_pending_apiSecret");
-    } else if (requestToken || brokerParam === "zerodha") {
+    if (brokerParam === "zerodha" || requestToken) {
+      brokerPickedFromUrl.current = true;
       if (requestToken) setZdRequestToken(requestToken);
       setSelectedBroker("zerodha");
 
@@ -259,6 +252,20 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
       // Clean up
       localStorage.removeItem("zd_pending_apiKey");
       localStorage.removeItem("zd_pending_apiSecret");
+    } else if (brokerParam === "flattrade" || code) {
+      brokerPickedFromUrl.current = true;
+      if (code) setFtRequestCode(code);
+      setSelectedBroker("flattrade");
+
+      // Restore API key and secret from localStorage
+      const savedKey = localStorage.getItem("ft_pending_apiKey");
+      const savedSecret = localStorage.getItem("ft_pending_apiSecret");
+      if (savedKey) setFtApiKey(savedKey);
+      if (savedSecret) setFtApiSecret(savedSecret);
+
+      // Clean up
+      localStorage.removeItem("ft_pending_apiKey");
+      localStorage.removeItem("ft_pending_apiSecret");
     }
   }, [searchParams]);
 
