@@ -82,6 +82,13 @@ const ZERODHA_FUND_ROWS = [
   { key: "m2mUnrealized", label: "M2M Unrealized", color: "text-orange-600", tip: "Unrealized MTM profit or loss on active open positions." },
 ];
 
+// Funds key that reads as "available margin" per broker
+const AVAILABLE_MARGIN_KEY: Record<BrokerType, string> = {
+  flattrade: "availableMargin",
+  zerodha: "liveBalance",
+  angelone: "availableCash",
+};
+
 const FUND_ROWS_MAP: Record<BrokerType, typeof ANGELONE_FUND_ROWS> = {
   angelone: ANGELONE_FUND_ROWS,
   flattrade: FLATTRADE_FUND_ROWS,
@@ -395,6 +402,7 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
   // ── Disconnect handler — logs out ONLY the selected broker ──
   const handleDisconnect = useCallback(async () => {
     const broker = selectedBroker;
+    if (!window.confirm(`Disconnect ${BROKER_CONFIG[broker].name}?`)) return;
     const apiUrl = BROKER_CONFIG[broker].apiUrl;
     try {
       await fetch(`${apiUrl}/auth/logout`, { method: "POST" });
@@ -442,7 +450,9 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
 
   // ── Broker dropdown — ALWAYS visible ──
   const brokerSelect = (
-    <select
+    <span className="flex items-center gap-2">
+      <span className="text-sm font-semibold">Connect</span>
+      <select
       value={selectedBroker}
       onChange={(e) => {
         setSelectedBroker(e.target.value as BrokerType);
@@ -454,7 +464,8 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
       <option value="angelone">Angel One</option>
       <option value="flattrade">Flattrade</option>
       <option value="zerodha">Zerodha</option>
-    </select>
+      </select>
+    </span>
   );
 
   const selectElement = desktop
@@ -579,6 +590,16 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
             </label>
           );
         })}
+        {activeBroker && sessions[activeBroker] && (() => {
+          const margin = sessions[activeBroker].funds[AVAILABLE_MARGIN_KEY[activeBroker]] ?? 0;
+          const color = margin < 0 ? "text-red-600 dark:text-red-400" : margin > 0 ? "text-green-600 dark:text-green-400" : "text-foreground";
+          return (
+            <span className="ml-[10px] text-lg">
+              <span className="text-muted-foreground">Available Margin: </span>
+              <span className={`font-bold ${color}`}>{formatCurrency(margin)}</span>
+            </span>
+          );
+        })()}
       </div>
       {activeBroker && !sessions[activeBroker] && (
         <p className="text-xs text-muted-foreground mt-2">
