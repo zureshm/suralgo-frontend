@@ -10,7 +10,7 @@ import { useSharedAiSettings } from "@/lib/useSharedAiSettings";
 import { useSharedWatchdogSettings } from "@/lib/useSharedWatchdogSettings";
 import ScalpingWatchdogSection from "./ScalpingWatchdogSection";
 
-const APP_VERSION = "1.0.0";
+const APP_VERSION = "1.1.0";
 
 interface ClampedNumericFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> {
   value: number;

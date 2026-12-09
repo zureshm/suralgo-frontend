@@ -28,6 +28,17 @@ import Nifty50MiniChart from "./Nifty50MiniChart";
 
 type RightPanelTab = "chart" | "active" | "options" | "history" | "settings" | "account";
 
+// ?active / ?account / ?tab=settings … — deep-links the desktop right-panel
+// tab; unknown/missing param defaults to "chart".
+function readTabParam(): RightPanelTab | null {
+  if (typeof window === "undefined") return null;
+  const q = new URLSearchParams(window.location.search);
+  const tab = (q.get("tab") || q.keys().next().value || "").toLowerCase();
+  return (["chart", "active", "options", "history", "settings", "account"] as const).includes(tab as RightPanelTab)
+    ? (tab as RightPanelTab)
+    : null;
+}
+
 export default function DashboardPage() {
   const [isHydrated, setIsHydrated] = useState(false);
   const [activeLtps, setActiveLtps] = useState<Record<string, number>>({});
@@ -35,7 +46,7 @@ export default function DashboardPage() {
   const [chartOpen, setChartOpen] = useState(false);
   const [optionChainOpen, setOptionChainOpen] = useState(false);
   const [totalExitOpen, setTotalExitOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<RightPanelTab>("chart");
+  const [activeTab, setActiveTab] = useState<RightPanelTab>(() => readTabParam() ?? "chart");
   const [activeStrategy, setActiveStrategy] = useState<string>("");
   const [previousStrategy, setPreviousStrategy] = useState<string>(() => {
     if (typeof window !== "undefined") {
@@ -70,6 +81,21 @@ export default function DashboardPage() {
       // strategy server unreachable
     }
   }, []);
+
+  // Keep the URL in sync with the active tab: /dashboard?active, ?account, …
+  // (chart is the default, so it clears the param).
+  useEffect(() => {
+    const url = window.location.pathname + (activeTab === "chart" ? "" : `?${activeTab}`);
+    window.history.replaceState(null, "", url);
+  }, [activeTab]);
+
+  // Mobile: ?account scrolls to AccountDetails at the bottom of the single
+  // page (broker-auth redirect). On desktop the tab itself handles it.
+  useEffect(() => {
+    if (readTabParam() !== "account" || desktopViewEnabled) return;
+    const t = setTimeout(() => window.scrollTo({ top: document.documentElement.scrollHeight }), 300);
+    return () => clearTimeout(t);
+  }, [desktopViewEnabled]);
 
   useEffect(() => {
     fetchStrategyStatus();
