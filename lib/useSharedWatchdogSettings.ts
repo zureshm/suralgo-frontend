@@ -35,6 +35,10 @@ let sharedWatchdogSettings = {
   trendScalpMinHealthyBody: 10,
   trendScalpSlPoints: 8,
   trendScalpSlHoldSec: 10,
+  trendJumpEnabled: false,
+  trendJumpMinHealthyBody: 10,
+  trendJumpSlPoints: 8,
+  trendJumpSlHoldSec: 10,
 };
 
 // Subscribers to changes

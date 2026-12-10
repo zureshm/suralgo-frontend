@@ -130,6 +130,10 @@ export default function SettingsPopup({ open, onClose }: Props) {
   const trendScalpMinHealthyBody = watchdogSettings.trendScalpMinHealthyBody;
   const trendScalpSlPoints = watchdogSettings.trendScalpSlPoints;
   const trendScalpSlHoldSec = watchdogSettings.trendScalpSlHoldSec;
+  const trendJumpEnabled = watchdogSettings.trendJumpEnabled;
+  const trendJumpMinHealthyBody = watchdogSettings.trendJumpMinHealthyBody;
+  const trendJumpSlPoints = watchdogSettings.trendJumpSlPoints;
+  const trendJumpSlHoldSec = watchdogSettings.trendJumpSlHoldSec;
 
   const [watchdogTab, setWatchdogTab] = useState<"profit" | "negative">("profit");
   const watchdogLoadedRef = useRef(false);
@@ -240,6 +244,10 @@ export default function SettingsPopup({ open, onClose }: Props) {
             trendScalpMinHealthyBody: typeof data.trendScalpMinHealthyBody === "number" ? data.trendScalpMinHealthyBody : 10,
             trendScalpSlPoints: typeof data.trendScalpSlPoints === "number" ? data.trendScalpSlPoints : 8,
             trendScalpSlHoldSec: typeof data.trendScalpSlHoldSec === "number" ? data.trendScalpSlHoldSec : 10,
+            trendJumpEnabled: Boolean(data.trendJumpEnabled),
+            trendJumpMinHealthyBody: typeof data.trendJumpMinHealthyBody === "number" ? data.trendJumpMinHealthyBody : 10,
+            trendJumpSlPoints: typeof data.trendJumpSlPoints === "number" ? data.trendJumpSlPoints : 8,
+            trendJumpSlHoldSec: typeof data.trendJumpSlHoldSec === "number" ? data.trendJumpSlHoldSec : 10,
           });
           watchdogLoadedRef.current = true;
         }
@@ -420,6 +428,10 @@ export default function SettingsPopup({ open, onClose }: Props) {
           trendScalpMinHealthyBody,
           trendScalpSlPoints,
           trendScalpSlHoldSec,
+          trendJumpEnabled,
+          trendJumpMinHealthyBody,
+          trendJumpSlPoints,
+          trendJumpSlHoldSec,
         }),
       }).catch((err) => console.error("Failed to save watchdog settings:", err));
     }, 300);
@@ -449,6 +461,10 @@ export default function SettingsPopup({ open, onClose }: Props) {
     trendScalpMinHealthyBody,
     trendScalpSlPoints,
     trendScalpSlHoldSec,
+    trendJumpEnabled,
+    trendJumpMinHealthyBody,
+    trendJumpSlPoints,
+    trendJumpSlHoldSec,
   ]);
 
   // Test API key when it changes (or provider changes)

@@ -53,6 +53,10 @@ export default function ScalpingWatchdogSection({
   const trendScalpMinHealthyBody = scalpSettings.trendScalpMinHealthyBody;
   const trendScalpSlPoints = scalpSettings.trendScalpSlPoints;
   const trendScalpSlHoldSec = scalpSettings.trendScalpSlHoldSec;
+  const trendJumpEnabled = scalpSettings.trendJumpEnabled;
+  const trendJumpMinHealthyBody = scalpSettings.trendJumpMinHealthyBody;
+  const trendJumpSlPoints = scalpSettings.trendJumpSlPoints;
+  const trendJumpSlHoldSec = scalpSettings.trendJumpSlHoldSec;
 
   const onToggleScalping = (val: boolean) => updateScalpSettings({ scalpingEnabled: val });
   const onChangeTargetPoints = (val: number) => updateScalpSettings({ scalpingTargetPoints: val });
@@ -68,6 +72,10 @@ export default function ScalpingWatchdogSection({
   const onChangeTrendMinHealthyBody = (val: number) => updateScalpSettings({ trendScalpMinHealthyBody: val });
   const onChangeTrendSlPoints = (val: number) => updateScalpSettings({ trendScalpSlPoints: val });
   const onChangeTrendSlHoldSec = (val: number) => updateScalpSettings({ trendScalpSlHoldSec: val });
+  const onToggleTrendJump = (val: boolean) => updateScalpSettings({ trendJumpEnabled: val });
+  const onChangeJumpMinHealthyBody = (val: number) => updateScalpSettings({ trendJumpMinHealthyBody: val });
+  const onChangeJumpSlPoints = (val: number) => updateScalpSettings({ trendJumpSlPoints: val });
+  const onChangeJumpSlHoldSec = (val: number) => updateScalpSettings({ trendJumpSlHoldSec: val });
   const onToggleSymbol = (symbol: string, enabled: boolean) => {
     updateScalpSettings({
       scalpingSymbols: { ...scalpingSymbols, [symbol]: enabled },
@@ -816,6 +824,151 @@ export default function ScalpingWatchdogSection({
             </div>
             <div>
               &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the setup candle&apos;s close. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{trendScalpSlPoints} pts</span> for {trendScalpSlHoldSec} seconds straight.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Strategy: Trend Jumping ── */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+            Trend Jumping
+          </span>
+          <span className="text-[10px]" style={{ color: "var(--theme-popup-label)" }}>
+            3-candle momentum breakout on NIFTY 50 1-min feed
+          </span>
+        </div>
+        <label className="flex items-center gap-2 cursor-pointer select-none">
+          <span className="text-[10px] font-semibold" style={{ color: trendJumpEnabled ? "#f59e0b" : "var(--theme-popup-label)" }}>
+            {trendJumpEnabled ? "On" : "Off"}
+          </span>
+          <button
+            type="button"
+            disabled={disabled || !scalpingEnabled}
+            onClick={() => onToggleTrendJump(!trendJumpEnabled)}
+            className="w-8 h-4 rounded-full p-0.5 transition-colors relative"
+            style={{
+              background: trendJumpEnabled
+                ? "#f59e0b"
+                : "var(--theme-toggle-off, var(--theme-popup-field-border))",
+              cursor: disabled || !scalpingEnabled ? "not-allowed" : "pointer",
+              opacity: disabled || !scalpingEnabled ? 0.5 : 1,
+            }}
+          >
+            <div
+              className="w-3 h-3 rounded-full bg-white transition-transform"
+              style={{
+                transform: trendJumpEnabled ? "translateX(16px)" : "translateX(0px)",
+              }}
+            />
+          </button>
+        </label>
+      </div>
+
+      <div
+        className="flex flex-col gap-3 pl-3 border-l-2"
+        style={{ borderColor: "rgba(245,158,11,0.3)" }}
+      >
+        <div
+          className="p-3 rounded-lg border space-y-3"
+          style={{
+            background: "var(--theme-popup-bg)",
+            borderColor: "var(--theme-popup-field-border)",
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-4">
+            {/* Min Healthy Body — Trend Jumping */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                Min Healthy Body:
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={1}
+                  max={999}
+                  value={trendJumpMinHealthyBody}
+                  disabled={disabled || !scalpingEnabled || !trendJumpEnabled}
+                  onChange={(e) => onChangeJumpMinHealthyBody(Math.max(1, Number(e.target.value) || 10))}
+                  className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  Nifty pts
+                </span>
+              </div>
+            </div>
+
+            {/* Scalp SL — Trend Jumping */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                SL:
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  max={999}
+                  value={trendJumpSlPoints}
+                  disabled={disabled || !scalpingEnabled || !trendJumpEnabled}
+                  onChange={(e) => onChangeJumpSlPoints(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  pts
+                </span>
+              </div>
+            </div>
+
+            {/* Scalp SL Hold — Trend Jumping */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                SL Trigger Hold For:
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={trendJumpSlHoldSec}
+                  disabled={disabled || !scalpingEnabled || !trendJumpEnabled}
+                  onChange={(e) => onChangeJumpSlHoldSec(Math.max(1, Math.round(Number(e.target.value) || 10)))}
+                  className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  sec
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="text-[11px] pt-2 border-t border-white/5 space-y-1" style={{ color: "var(--theme-popup-label)" }}>
+            <div>
+              Buys the continuation of a clean 3-candle momentum run on real NIFTY candles (EMA30). Rules shown for CE — mirrored for PE.
+            </div>
+            <div>
+              &bull; <span className="font-semibold text-amber-400">Setup (CE):</span> 3 consecutive green candles with strictly rising closes; the last two bodies entirely above EMA30; each candle&apos;s combined wicks &lt; its body; at least one body &ge; {trendJumpMinHealthyBody} pts.
+            </div>
+            <div>
+              &bull; <span className="font-semibold text-amber-400">Trigger:</span> the live candle&apos;s price exceeding the 3-candle high fires BUY CE instantly &mdash; armed only for that one candle. PE mirrors: 3 reds below EMA30 with falling closes, break below the 3-candle low.
+            </div>
+            <div>
+              &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the setup candle&apos;s close. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{trendJumpSlPoints} pts</span> for {trendJumpSlHoldSec} seconds straight.
             </div>
           </div>
         </div>
