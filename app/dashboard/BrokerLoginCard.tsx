@@ -451,7 +451,7 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
   // ── Broker dropdown — ALWAYS visible ──
   const brokerSelect = (
     <span className="flex items-center gap-2">
-      <span className="text-sm font-semibold">Connect</span>
+      {desktop && <span className="text-sm font-semibold">Connect</span>}
       <select
       value={selectedBroker}
       onChange={(e) => {
