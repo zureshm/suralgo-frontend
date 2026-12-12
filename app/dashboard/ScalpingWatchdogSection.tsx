@@ -50,6 +50,8 @@ export default function ScalpingWatchdogSection({
   const liveReversalMinHealthyBody = scalpSettings.liveReversalMinHealthyBody;
   const liveReversalSlPoints = scalpSettings.liveReversalSlPoints;
   const liveReversalSlHoldSec = scalpSettings.liveReversalSlHoldSec;
+  const liveReversalRoomMin = scalpSettings.liveReversalRoomMin;
+  const liveReversalRoomPts = scalpSettings.liveReversalRoomPts;
   const trendScalpMinHealthyBody = scalpSettings.trendScalpMinHealthyBody;
   const trendScalpSlPoints = scalpSettings.trendScalpSlPoints;
   const trendScalpSlHoldSec = scalpSettings.trendScalpSlHoldSec;
@@ -69,6 +71,8 @@ export default function ScalpingWatchdogSection({
   const onChangeLiveMinHealthyBody = (val: number) => updateScalpSettings({ liveReversalMinHealthyBody: val });
   const onChangeLiveSlPoints = (val: number) => updateScalpSettings({ liveReversalSlPoints: val });
   const onChangeLiveSlHoldSec = (val: number) => updateScalpSettings({ liveReversalSlHoldSec: val });
+  const onChangeLiveRoomMin = (val: number) => updateScalpSettings({ liveReversalRoomMin: val });
+  const onChangeLiveRoomPts = (val: number) => updateScalpSettings({ liveReversalRoomPts: val });
   const onChangeTrendMinHealthyBody = (val: number) => updateScalpSettings({ trendScalpMinHealthyBody: val });
   const onChangeTrendSlPoints = (val: number) => updateScalpSettings({ trendScalpSlPoints: val });
   const onChangeTrendSlHoldSec = (val: number) => updateScalpSettings({ trendScalpSlHoldSec: val });
@@ -572,7 +576,7 @@ export default function ScalpingWatchdogSection({
           {/* Min Healthy Body — Live Reversal */}
           <div className="flex items-center gap-2">
             <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
-              Min Healthy Body:
+              Base Candle Body:
             </span>
             <div className="flex items-center gap-1">
               <input
@@ -650,16 +654,49 @@ export default function ScalpingWatchdogSection({
 
         <div className="text-[11px] space-y-1" style={{ color: "var(--theme-popup-label)" }}>
           <div>
-            Watches live NIFTY 50 1-min candles for reversals after healthy candles (&ge; {liveReversalMinHealthyBody} pts body). Three criteria &mdash; any triggers:
+            Watches live NIFTY 50 1-min candles for reversals after candles with body &ge; {liveReversalMinHealthyBody} pts. Three trigger paths &mdash; any one fires:
           </div>
           <div>
-            &bull; <span className="font-semibold text-emerald-400">A) Same-candle reversal:</span> live candle crosses the previous opposite candle&apos;s open, then either <span className="font-semibold text-emerald-400">First 5–20s (2&times; Burst)</span> reaching double the previous candle&apos;s height, or <span className="font-semibold text-emerald-400">20s–30s Watching (+50% Sustained)</span> holding at or above +50% extra height through the whole window.
+            &bull; <span className="font-semibold text-emerald-400">A) Same-candle reversal:</span> live candle crosses the base candle&apos;s open (previous opposite candle), then either <span className="font-semibold text-emerald-400">First 5–20s (2&times; Burst)</span> reaching double the base candle&apos;s height, or <span className="font-semibold text-emerald-400">20s–30s Watching (+50% Sustained)</span> holding at or above +50% extra height through the whole window.
           </div>
           <div>
             &bull; <span className="font-semibold text-emerald-400">B) Engulfing reversal:</span> red base candle &rarr; small middle candle (reversal signal) &rarr; the live engulfing candle reaches body &ge; 1.25&times; base body and covers the base open within its first 30s, then sustains that height for {trendScalpHoldSec}s &rarr; BUY CE mid-candle (premium must confirm; armed till candle end). Mirrored for PE.
           </div>
           <div>
             &bull; <span className="font-semibold text-emerald-400">C) Engulfing reversal extended:</span> same as B, but with 2&ndash;5 small middle candles between base and engulfing candle. Each middle body &lt; {liveReversalMinHealthyBody} pts or &le; 60% of base body, and must stay below the red base open (wicks allowed). Mirrored for PE (stay above green base open).
+          </div>
+          <div>
+            &bull; <span className="font-semibold text-emerald-400">Common gate:</span> a real dip must exist to reverse from &mdash; CE paths fire only if the lowest low of the last{" "}
+            <input
+              type="number"
+              min={1}
+              max={240}
+              value={liveReversalRoomMin}
+              disabled={disabled || !scalpingEnabled || !liveReversalEnabled}
+              onChange={(e) => onChangeLiveRoomMin(Math.max(1, Math.round(Number(e.target.value) || 30)))}
+              className="w-12 h-6 px-1 border rounded text-center text-xs font-semibold focus:outline-none align-middle"
+              style={{
+                background: "var(--theme-popup-field-bg)",
+                color: "var(--theme-popup-text)",
+                borderColor: "var(--theme-popup-field-border)",
+              }}
+            />{" "}
+            min is &ge;{" "}
+            <input
+              type="number"
+              min={0}
+              max={999}
+              value={liveReversalRoomPts}
+              disabled={disabled || !scalpingEnabled || !liveReversalEnabled}
+              onChange={(e) => onChangeLiveRoomPts(Math.max(0, Number(e.target.value) || 0))}
+              className="w-14 h-6 px-1 border rounded text-center text-xs font-semibold focus:outline-none align-middle"
+              style={{
+                background: "var(--theme-popup-field-bg)",
+                color: "var(--theme-popup-text)",
+                borderColor: "var(--theme-popup-field-border)",
+              }}
+            />{" "}
+            pts below live NIFTY; PE mirrored (window&apos;s high &ge; same pts above live).
           </div>
           <div>
             &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the previous candle&apos;s close, plus a 2-tick backtrack on live option LTP. Min Target (live LTP): arms at <span className="font-bold text-emerald-400">+{scalpingTargetPoints + scalpingTargetBuffer} pts</span>, exits if it holds at/below <span className="font-bold text-emerald-400">+{scalpingTargetPoints} pts</span> for {scalpingMinTargetHoldSec}s. SL: exits if LTP holds &le; <span className="font-bold text-rose-400">&minus;{liveReversalSlPoints} pts</span> for {liveReversalSlHoldSec}s straight.
@@ -720,7 +757,7 @@ export default function ScalpingWatchdogSection({
             {/* Min Healthy Body — Trend Following */}
             <div className="flex items-center gap-2">
               <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
-                Min Healthy Body:
+                Base Candle Body:
               </span>
               <div className="flex items-center gap-1">
                 <input
@@ -881,7 +918,7 @@ export default function ScalpingWatchdogSection({
             {/* Min Healthy Body — Trend Jumping */}
             <div className="flex items-center gap-2">
               <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
-                Min Healthy Body:
+                Base Candle Body:
               </span>
               <div className="flex items-center gap-1">
                 <input

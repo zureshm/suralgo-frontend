@@ -127,6 +127,8 @@ export default function SettingsPopup({ open, onClose }: Props) {
   const liveReversalMinHealthyBody = watchdogSettings.liveReversalMinHealthyBody;
   const liveReversalSlPoints = watchdogSettings.liveReversalSlPoints;
   const liveReversalSlHoldSec = watchdogSettings.liveReversalSlHoldSec;
+  const liveReversalRoomMin = watchdogSettings.liveReversalRoomMin;
+  const liveReversalRoomPts = watchdogSettings.liveReversalRoomPts;
   const trendScalpMinHealthyBody = watchdogSettings.trendScalpMinHealthyBody;
   const trendScalpSlPoints = watchdogSettings.trendScalpSlPoints;
   const trendScalpSlHoldSec = watchdogSettings.trendScalpSlHoldSec;
@@ -241,6 +243,8 @@ export default function SettingsPopup({ open, onClose }: Props) {
             liveReversalMinHealthyBody: typeof data.liveReversalMinHealthyBody === "number" ? data.liveReversalMinHealthyBody : 10,
             liveReversalSlPoints: typeof data.liveReversalSlPoints === "number" ? data.liveReversalSlPoints : 8,
             liveReversalSlHoldSec: typeof data.liveReversalSlHoldSec === "number" ? data.liveReversalSlHoldSec : 10,
+            liveReversalRoomMin: typeof data.liveReversalRoomMin === "number" ? data.liveReversalRoomMin : 30,
+            liveReversalRoomPts: typeof data.liveReversalRoomPts === "number" ? data.liveReversalRoomPts : 40,
             trendScalpMinHealthyBody: typeof data.trendScalpMinHealthyBody === "number" ? data.trendScalpMinHealthyBody : 10,
             trendScalpSlPoints: typeof data.trendScalpSlPoints === "number" ? data.trendScalpSlPoints : 8,
             trendScalpSlHoldSec: typeof data.trendScalpSlHoldSec === "number" ? data.trendScalpSlHoldSec : 10,
@@ -425,6 +429,8 @@ export default function SettingsPopup({ open, onClose }: Props) {
           liveReversalMinHealthyBody,
           liveReversalSlPoints,
           liveReversalSlHoldSec,
+          liveReversalRoomMin,
+          liveReversalRoomPts,
           trendScalpMinHealthyBody,
           trendScalpSlPoints,
           trendScalpSlHoldSec,
@@ -458,6 +464,8 @@ export default function SettingsPopup({ open, onClose }: Props) {
     liveReversalMinHealthyBody,
     liveReversalSlPoints,
     liveReversalSlHoldSec,
+    liveReversalRoomMin,
+    liveReversalRoomPts,
     trendScalpMinHealthyBody,
     trendScalpSlPoints,
     trendScalpSlHoldSec,

@@ -32,6 +32,8 @@ let sharedWatchdogSettings = {
   liveReversalMinHealthyBody: 10,
   liveReversalSlPoints: 8,
   liveReversalSlHoldSec: 10,
+  liveReversalRoomMin: 30,
+  liveReversalRoomPts: 40,
   trendScalpMinHealthyBody: 10,
   trendScalpSlPoints: 8,
   trendScalpSlHoldSec: 10,

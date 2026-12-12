@@ -1,7 +1,7 @@
 export function isBuyLog(line: string): boolean {
   if (/skipped|blocked|waiting|deferred/i.test(line)) return false;
   return (
-    /WATCHDOG (?:TREND )?SCALPING BUY/i.test(line) ||
+    /WATCHDOG (?:(?:REVERSAL|TREND|JUMPING) )?SCALPING BUY/i.test(line) ||
     /(?:FORCE BUY|BOOMBUY|RE-?ENTRY|REENTER|AUTO TRIGGER BUY|BUY)[^₹\n]*(?:triggered for|fired from buffer|at) ₹/i.test(line)
   );
 }
@@ -34,19 +34,32 @@ function collapseKey(line: string): string {
   return NUMBER_AGNOSTIC_RE.test(line) ? line.replace(/[\d.,]+/g, "") : line;
 }
 
-// Chrome-console style collapsing — consecutive identical lines fold into one
-// row with a repeat count. Raw logs are untouched so trade-leg parsing still
-// sees the full list.
+// Chrome-console style collapsing — repeated lines fold into one row with a
+// repeat count. Matches within a short lookback, not just consecutive lines:
+// scalp strategies alternate spam every tick, so strictly-consecutive folding
+// would never merge their interleaved duplicates. The merged row moves to the
+// freshest position so the tail stays live. Raw logs are untouched so
+// trade-leg parsing still sees the full list.
+const MERGE_LOOKBACK = 8;
+
 export function collapseLogs(logs: string[]): CollapsedLog[] {
   const out: Array<CollapsedLog & { key: string }> = [];
   for (const line of logs) {
     const key = collapseKey(line);
-    const last = out[out.length - 1];
-    if (last && last.key === key) {
-      last.text = line; // show the freshest value, count the run
-      last.count += 1;
-    } else {
+    let idx = -1;
+    for (let i = out.length - 1; i >= Math.max(0, out.length - MERGE_LOOKBACK); i--) {
+      if (out[i].key === key) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx === -1) {
       out.push({ text: line, key, count: 1 });
+    } else {
+      const [grp] = out.splice(idx, 1);
+      grp.text = line; // show the freshest value, count the run
+      grp.count += 1;
+      out.push(grp);
     }
   }
   return out;
