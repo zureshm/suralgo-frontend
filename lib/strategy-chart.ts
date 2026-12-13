@@ -237,6 +237,31 @@ export function calculateMACD(
   return { macd, signal, hist };
 }
 
+// Calculate ATR (Wilder/RMA smoothing, TradingView-style).
+// TR = max(high−low, |high−prevClose|, |low−prevClose|); first ATR = SMA of TR,
+// then ATR = (prevATR × (period−1) + TR) / period.
+export function calculateATR(
+  candles: { time: number; high: number; low: number; close: number }[],
+  period = 14
+): { time: UTCTimestamp; value: number }[] {
+  const out: { time: UTCTimestamp; value: number }[] = [];
+  if (period <= 0 || candles.length < period) return out;
+  let atr = 0;
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    const prevClose = i > 0 ? candles[i - 1].close : c.close;
+    const tr = Math.max(c.high - c.low, Math.abs(c.high - prevClose), Math.abs(c.low - prevClose));
+    if (i < period) {
+      atr += tr;
+      if (i === period - 1) atr /= period;
+    } else {
+      atr = (atr * (period - 1) + tr) / period;
+    }
+    if (i >= period - 1) out.push({ time: c.time as UTCTimestamp, value: atr });
+  }
+  return out;
+}
+
 function calculateWMAValues(prices: number[], period: number): number[] {
   if (period <= 0 || prices.length < period) return [];
   const out: number[] = [];

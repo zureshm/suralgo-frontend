@@ -10,6 +10,7 @@ import {
   SymbolCandles,
   calculateEMA,
   calculateMACD,
+  calculateATR,
   shortMaSeries,
   SHORT_MA_TYPES,
   ShortMaType,
@@ -171,7 +172,8 @@ export default function ChartDesktop() {
   const chartRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const chartInstances = useRef<Record<string, IChartApi>>({});
   type MacdRefs = { pane: IPaneApi<Time>; hist: ISeriesApi<"Histogram">; macd: ISeriesApi<"Line">; signal: ISeriesApi<"Line"> } | null;
-  const seriesInstances = useRef<Record<string, { main: ISeriesApi<"Candlestick">; ema1: ISeriesApi<"Line">; ema2: ISeriesApi<"Line">; se1: ISeriesApi<"Line">; se2: ISeriesApi<"Line">; markerPlugin: ISeriesMarkersPluginApi<Time>; labelPlugin: UTBotLabelsPrimitive; st1Plugin: SuperTrendPrimitive; st2Plugin: SuperTrendPrimitive; srmaPlugin: SentimentRangeMaPrimitive; pivotPlugin: PivotPointsPrimitive; macd: MacdRefs }>>({});
+  type AtrRefs = { pane: IPaneApi<Time>; atr: ISeriesApi<"Line"> } | null;
+  const seriesInstances = useRef<Record<string, { main: ISeriesApi<"Candlestick">; ema1: ISeriesApi<"Line">; ema2: ISeriesApi<"Line">; se1: ISeriesApi<"Line">; se2: ISeriesApi<"Line">; markerPlugin: ISeriesMarkersPluginApi<Time>; labelPlugin: UTBotLabelsPrimitive; st1Plugin: SuperTrendPrimitive; st2Plugin: SuperTrendPrimitive; srmaPlugin: SentimentRangeMaPrimitive; pivotPlugin: PivotPointsPrimitive; macd: MacdRefs; atr: AtrRefs }>>({});
   const observers = useRef<Record<string, ResizeObserver>>({});
 
   // Nifty50 live chart state
@@ -179,7 +181,7 @@ export default function ChartDesktop() {
   const [nifty50Connected, setNifty50Connected] = useState(false);
   const nifty50ChartRef = useRef<HTMLDivElement | null>(null);
   const nifty50ChartInstance = useRef<IChartApi | null>(null);
-  const nifty50SeriesInstance = useRef<{ main: ISeriesApi<"Candlestick">; ema1: ISeriesApi<"Line">; ema2: ISeriesApi<"Line">; se1: ISeriesApi<"Line">; se2: ISeriesApi<"Line">; labelPlugin: UTBotLabelsPrimitive; st1Plugin: SuperTrendPrimitive; st2Plugin: SuperTrendPrimitive; srmaPlugin: SentimentRangeMaPrimitive; pivotPlugin: PivotPointsPrimitive; macd: MacdRefs } | null>(null);
+  const nifty50SeriesInstance = useRef<{ main: ISeriesApi<"Candlestick">; ema1: ISeriesApi<"Line">; ema2: ISeriesApi<"Line">; se1: ISeriesApi<"Line">; se2: ISeriesApi<"Line">; labelPlugin: UTBotLabelsPrimitive; st1Plugin: SuperTrendPrimitive; st2Plugin: SuperTrendPrimitive; srmaPlugin: SentimentRangeMaPrimitive; pivotPlugin: PivotPointsPrimitive; macd: MacdRefs; atr: AtrRefs } | null>(null);
   const nifty50Observer = useRef<ResizeObserver | null>(null);
 
   // Indicators state
@@ -1007,6 +1009,38 @@ export default function ChartDesktop() {
   const [sPivotRColor, setSPivotRColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("strategy_pivot_r_color")) || "#dc2626");
   const [sPivotSColor, setSPivotSColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("strategy_pivot_s_color")) || "#16a34a");
 
+  const [atrEnabled, setAtrEnabled] = useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("nifty_atr_enabled");
+      return saved !== null ? saved === "true" : false;
+    }
+    return false;
+  });
+  const [atrPeriod, setAtrPeriod] = useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("nifty_atr_period");
+      return saved !== null ? parseInt(saved, 10) : 14;
+    }
+    return 14;
+  });
+  const [atrColor, setAtrColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("nifty_atr_color")) || "#ff9800");
+
+  const [sAtrEnabled, setSAtrEnabled] = useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("strategy_atr_enabled");
+      return saved !== null ? saved === "true" : false;
+    }
+    return false;
+  });
+  const [sAtrPeriod, setSAtrPeriod] = useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("strategy_atr_period");
+      return saved !== null ? parseInt(saved, 10) : 14;
+    }
+    return 14;
+  });
+  const [sAtrColor, setSAtrColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("strategy_atr_color")) || "#ff9800");
+
   // Save indicator settings
   useEffect(() => {
     localStorage.setItem("nifty_ema1_enabled", String(ema1Enabled));
@@ -1101,6 +1135,9 @@ export default function ChartDesktop() {
     localStorage.setItem("nifty_pivot_p_color", pivotPColor);
     localStorage.setItem("nifty_pivot_r_color", pivotRColor);
     localStorage.setItem("nifty_pivot_s_color", pivotSColor);
+    localStorage.setItem("nifty_atr_enabled", String(atrEnabled));
+    localStorage.setItem("nifty_atr_period", String(atrPeriod));
+    localStorage.setItem("nifty_atr_color", atrColor);
 
     localStorage.setItem("strategy_st1_enabled", String(sSt1Enabled));
     localStorage.setItem("strategy_st1_period", String(sSt1Period));
@@ -1117,6 +1154,9 @@ export default function ChartDesktop() {
     localStorage.setItem("strategy_pivot_p_color", sPivotPColor);
     localStorage.setItem("strategy_pivot_r_color", sPivotRColor);
     localStorage.setItem("strategy_pivot_s_color", sPivotSColor);
+    localStorage.setItem("strategy_atr_enabled", String(sAtrEnabled));
+    localStorage.setItem("strategy_atr_period", String(sAtrPeriod));
+    localStorage.setItem("strategy_atr_color", sAtrColor);
 
     localStorage.setItem("nifty_se_enabled", String(seEnabled));
     localStorage.setItem("nifty_se1_period", String(se1Period));
@@ -1221,6 +1261,8 @@ export default function ChartDesktop() {
     sMacdEnabled, sMacdFast, sMacdSlow, sMacdSignal,
     pivotEnabled, pivotPColor, pivotRColor, pivotSColor,
     sPivotEnabled, sPivotPColor, sPivotRColor, sPivotSColor,
+    atrEnabled, atrPeriod, atrColor,
+    sAtrEnabled, sAtrPeriod, sAtrColor,
     sSu1Enabled, sSu1Key, sSu1Atr, sSu1BuyColor, sSu1SellColor,
     sSu2Enabled, sSu2Key, sSu2Atr, sSu2BuyColor, sSu2SellColor,
     sSuTime, sSuCount,
@@ -1387,7 +1429,7 @@ export default function ChartDesktop() {
       series.attachPrimitive(pivotPlugin);
 
       nifty50ChartInstance.current = chart;
-      nifty50SeriesInstance.current = { main: series, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, labelPlugin, st1Plugin, st2Plugin, srmaPlugin, pivotPlugin, macd: null };
+      nifty50SeriesInstance.current = { main: series, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, labelPlugin, st1Plugin, st2Plugin, srmaPlugin, pivotPlugin, macd: null, atr: null };
 
       const ro = new ResizeObserver(() => {
         if (!nifty50ChartInstance.current) return;
@@ -1543,6 +1585,20 @@ export default function ChartDesktop() {
           chart.removePane(inst.macd.pane.paneIndex());
           inst.macd = null;
         }
+        if (atrEnabled) {
+          if (!inst.atr) {
+            const pane = chart.addPane();
+            inst.atr = {
+              pane,
+              atr: chart.addSeries(LineSeries, { color: atrColor, lineWidth: 1, priceLineVisible: false, lastValueVisible: true }, pane.paneIndex()),
+            };
+          }
+          inst.atr.atr.applyOptions({ color: atrColor });
+          inst.atr.atr.setData(calculateATR(displayCandles, atrPeriod));
+        } else if (inst.atr) {
+          chart.removePane(inst.atr.pane.paneIndex());
+          inst.atr = null;
+        }
       }
     }
   }, [nifty50Data, ema1Enabled, ema1Period, ema1Color, ema2Enabled, ema2Period, ema2Color,
@@ -1559,7 +1615,8 @@ export default function ChartDesktop() {
       suTime, suCount,
       srmaEnabled, srmaLength, srmaTrig, srmaAtr, srmaMult, srmaRange, srmaColorStyle, srmaBullColor, srmaBearColor, srmaNeutralColor,
       macdEnabled, macdFast, macdSlow, macdSignal, niftyHeikenAshi,
-      pivotEnabled, pivotPColor, pivotRColor, pivotSColor]);
+      pivotEnabled, pivotPColor, pivotRColor, pivotSColor,
+      atrEnabled, atrPeriod, atrColor]);
 
   useEffect(() => {
     return () => {
@@ -1688,7 +1745,7 @@ export default function ChartDesktop() {
         main.attachPrimitive(pivotPlugin);
 
         chartInstances.current[symbol] = chart;
-        seriesInstances.current[symbol] = { main, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, markerPlugin: createSeriesMarkers(main), labelPlugin, st1Plugin, st2Plugin, srmaPlugin, pivotPlugin, macd: null };
+        seriesInstances.current[symbol] = { main, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, markerPlugin: createSeriesMarkers(main), labelPlugin, st1Plugin, st2Plugin, srmaPlugin, pivotPlugin, macd: null, atr: null };
 
         const ro = new ResizeObserver(() => {
           if (!chartInstances.current[symbol]) return;
@@ -1839,6 +1896,20 @@ export default function ChartDesktop() {
             chart.removePane(inst.macd.pane.paneIndex());
             inst.macd = null;
           }
+          if (sAtrEnabled) {
+            if (!inst.atr) {
+              const pane = chart.addPane();
+              inst.atr = {
+                pane,
+                atr: chart.addSeries(LineSeries, { color: sAtrColor, lineWidth: 1, priceLineVisible: false, lastValueVisible: true }, pane.paneIndex()),
+              };
+            }
+            inst.atr.atr.applyOptions({ color: sAtrColor });
+            inst.atr.atr.setData(calculateATR(displayCandles, sAtrPeriod));
+          } else if (inst.atr) {
+            chart.removePane(inst.atr.pane.paneIndex());
+            inst.atr = null;
+          }
         }
       }
     });
@@ -1857,7 +1928,8 @@ export default function ChartDesktop() {
       sSu2Enabled, sSu2Key, sSu2Atr, sSu2BuyColor, sSu2SellColor,
       sSuTime, sSuCount,
       sSrmaEnabled, sSrmaLength, sSrmaTrig, sSrmaAtr, sSrmaMult, sSrmaRange, sSrmaColorStyle, sSrmaBullColor, sSrmaBearColor, sSrmaNeutralColor,
-      sPivotEnabled, sPivotPColor, sPivotRColor, sPivotSColor]);
+      sPivotEnabled, sPivotPColor, sPivotRColor, sPivotSColor,
+      sAtrEnabled, sAtrPeriod, sAtrColor]);
 
 
 
@@ -2168,6 +2240,14 @@ export default function ChartDesktop() {
               <NumericField value={macdSignal} onChange={setMacdSignal} className="w-9 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="9" />
             </label>
           </IndicatorMenu>
+          <IndicatorMenu label="ATR" enabledCount={Number(atrEnabled)}>
+            <label className="flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" checked={atrEnabled} onChange={(e) => setAtrEnabled(e.target.checked)} className="h-3.5 w-3.5 accent-amber-500 cursor-pointer" />
+              <span style={{ color: atrColor }} className="w-11 text-[10px] font-bold">ATR</span>
+              <NumericField value={atrPeriod} onChange={setAtrPeriod} className="w-9 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="14" />
+              <input type="color" value={atrColor} onChange={(e) => setAtrColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="ATR color" />
+            </label>
+          </IndicatorMenu>
           <div className="flex items-center gap-1.5 ml-auto border-l border-black/10 pl-4">
             <span className="text-[9px] font-bold opacity-50" style={{ color: "var(--theme-popup-text)" }}>HEIKEN ASHI</span>
             <button type="button" onClick={() => setNiftyHeikenAshi(!niftyHeikenAshi)} style={{
@@ -2474,6 +2554,14 @@ export default function ChartDesktop() {
                 <span className="w-3.5" />
                 <span style={{ color: "var(--theme-popup-text)", fontSize: "10px", fontWeight: "bold" }}>SIG</span>
                 <NumericField value={sMacdSignal} onChange={setSMacdSignal} className="w-9 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="9" />
+              </label>
+            </IndicatorMenu>
+            <IndicatorMenu label="ATR" enabledCount={Number(sAtrEnabled)}>
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" checked={sAtrEnabled} onChange={(e) => setSAtrEnabled(e.target.checked)} className="h-3.5 w-3.5 accent-amber-500 cursor-pointer" />
+                <span style={{ color: sAtrColor }} className="w-11 text-[10px] font-bold">ATR</span>
+                <NumericField value={sAtrPeriod} onChange={setSAtrPeriod} className="w-9 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="14" />
+                <input type="color" value={sAtrColor} onChange={(e) => setSAtrColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="ATR color" />
               </label>
             </IndicatorMenu>
             <div className="flex items-center gap-1.5 ml-auto border-l border-black/10 pl-4">
