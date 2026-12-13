@@ -1141,3 +1141,172 @@ export function isWithinMarketHours(timeStrOrCandle: string | number | { time?: 
   if (typeof timeStrOrCandle === "number" && isNaN(timeStrOrCandle)) return false;
   return true;
 }
+
+// ─── Pivot Points (standard floor pivots — the Zerodha "Pivot Points" indicator) ───
+// Each trading day's 7 levels are computed from the PREVIOUS trading day's
+// OHLC. Day grouping happens in chart-time space: feed candle times are
+// already IST wall-times, so floor(t / 86400) cleanly buckets one trading day.
+export type PivotLevels = {
+  pp: number;
+  r1: number;
+  r2: number;
+  r3: number;
+  s1: number;
+  s2: number;
+  s3: number;
+};
+
+export type PivotSegment = {
+  startTime: number; // first candle time of the day these levels apply to
+  endTime: number;   // last candle time of that day
+  levels: PivotLevels;
+};
+
+export function calculateDailyPivots(
+  candles: { time: number; high: number; low: number; close: number }[]
+): PivotSegment[] {
+  // Collapse candles into consecutive trading days (input is time-sorted)
+  const days: { key: number; high: number; low: number; close: number; start: number; end: number }[] = [];
+  for (const c of candles) {
+    const t = Number(c.time);
+    if (!Number.isFinite(t)) continue;
+    const key = Math.floor(t / 86400);
+    const last = days[days.length - 1];
+    if (last && last.key === key) {
+      if (c.high > last.high) last.high = c.high;
+      if (c.low < last.low) last.low = c.low;
+      last.close = c.close;
+      last.end = t;
+    } else {
+      days.push({ key, high: c.high, low: c.low, close: c.close, start: t, end: t });
+    }
+  }
+  const segments: PivotSegment[] = [];
+  for (let i = 1; i < days.length; i++) {
+    const H = days[i - 1].high;
+    const L = days[i - 1].low;
+    const C = days[i - 1].close;
+    const pp = (H + L + C) / 3;
+    segments.push({
+      startTime: days[i].start,
+      endTime: days[i].end,
+      levels: {
+        pp,
+        r1: 2 * pp - L,
+        s1: 2 * pp - H,
+        r2: pp + (H - L),
+        s2: pp - (H - L),
+        r3: H + 2 * (pp - L),
+        s3: L - 2 * (H - pp),
+      },
+    });
+  }
+  return segments;
+}
+
+// Horizontal level lines per trading day — one segment per day, labelled only
+// on the latest day (Zerodha draws them across the session; earlier days just
+// get the lines so history stays readable).
+export class PivotPointsPrimitive implements ISeriesPrimitive<Time> {
+  private _timeScale: ITimeScaleApi<Time> | null = null;
+  private _series: ISeriesApi<"Candlestick"> | null = null;
+  private _requestUpdate: (() => void) | null = null;
+  private _segments: PivotSegment[] = [];
+  private _ppColor = "#2962ff";
+  private _rColor = "#dc2626";
+  private _sColor = "#16a34a";
+  private _paneViews: IPrimitivePaneView[];
+
+  constructor() {
+    this._paneViews = [new PivotPointsPaneView(this)];
+  }
+
+  setColors(ppColor: string, rColor: string, sColor: string) {
+    if (ppColor) this._ppColor = ppColor;
+    if (rColor) this._rColor = rColor;
+    if (sColor) this._sColor = sColor;
+    this._requestUpdate?.();
+  }
+
+  attached(param: SeriesAttachedParameter<Time>) {
+    this._timeScale = param.chart.timeScale();
+    this._series = param.series as ISeriesApi<"Candlestick">;
+    this._requestUpdate = param.requestUpdate;
+  }
+
+  detached() {
+    this._timeScale = null;
+    this._series = null;
+  }
+
+  setData(segments: PivotSegment[]) {
+    this._segments = segments;
+    this._requestUpdate?.();
+  }
+
+  paneViews() {
+    return this._paneViews;
+  }
+
+  drawOverlay(ctx: CanvasRenderingContext2D) {
+    const ts = this._timeScale;
+    const series = this._series;
+    if (!ts || !series || this._segments.length === 0) return;
+
+    const rows: { key: keyof PivotLevels; label: string; color: string }[] = [
+      { key: "r3", label: "R3", color: this._rColor },
+      { key: "r2", label: "R2", color: this._rColor },
+      { key: "r1", label: "R1", color: this._rColor },
+      { key: "pp", label: "P", color: this._ppColor },
+      { key: "s1", label: "S1", color: this._sColor },
+      { key: "s2", label: "S2", color: this._sColor },
+      { key: "s3", label: "S3", color: this._sColor },
+    ];
+
+    ctx.lineWidth = 1;
+    ctx.font = "9px sans-serif";
+    const lastIdx = this._segments.length - 1;
+    for (let i = 0; i <= lastIdx; i++) {
+      const seg = this._segments[i];
+      const x1 = ts.timeToCoordinate(seg.startTime as Time);
+      const x2 = ts.timeToCoordinate(seg.endTime as Time);
+      const startX = x1 ?? 0;
+      // The current day's lines extend to the pane's right edge so they track
+      // the live session; historical days stop at their last candle.
+      const endX = i === lastIdx ? ts.width() : (x2 ?? ts.width());
+      if (endX <= startX) continue;
+
+      for (const { key, label, color } of rows) {
+        const y = series.priceToCoordinate(seg.levels[key]);
+        if (y === null) continue;
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = key === "pp" ? 0.9 : 0.6;
+        ctx.beginPath();
+        ctx.moveTo(startX, y);
+        ctx.lineTo(endX, y);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        if (i === lastIdx) {
+          const text = `${label} ${seg.levels[key].toFixed(1)}`;
+          ctx.fillStyle = color;
+          ctx.fillText(text, Math.max(startX + 2, endX - ctx.measureText(text).width - 4), y - 2);
+        }
+      }
+    }
+  }
+}
+
+class PivotPointsPaneView implements IPrimitivePaneView {
+  constructor(private _source: PivotPointsPrimitive) {}
+
+  renderer(): IPrimitivePaneRenderer {
+    const source = this._source;
+    return {
+      draw(target) {
+        target.useMediaCoordinateSpace(({ context: ctx }) => {
+          source.drawOverlay(ctx);
+        });
+      },
+    };
+  }
+}

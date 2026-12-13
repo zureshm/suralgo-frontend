@@ -20,6 +20,8 @@ import {
   SuperTrendPrimitive,
   calculateSentimentRangeMA,
   SentimentRangeMaPrimitive,
+  calculateDailyPivots,
+  PivotPointsPrimitive,
   UTBotLabel,
   UTBotLabelsPrimitive,
   toChartTime,
@@ -169,7 +171,7 @@ export default function ChartDesktop() {
   const chartRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const chartInstances = useRef<Record<string, IChartApi>>({});
   type MacdRefs = { pane: IPaneApi<Time>; hist: ISeriesApi<"Histogram">; macd: ISeriesApi<"Line">; signal: ISeriesApi<"Line"> } | null;
-  const seriesInstances = useRef<Record<string, { main: ISeriesApi<"Candlestick">; ema1: ISeriesApi<"Line">; ema2: ISeriesApi<"Line">; se1: ISeriesApi<"Line">; se2: ISeriesApi<"Line">; markerPlugin: ISeriesMarkersPluginApi<Time>; labelPlugin: UTBotLabelsPrimitive; st1Plugin: SuperTrendPrimitive; st2Plugin: SuperTrendPrimitive; srmaPlugin: SentimentRangeMaPrimitive; macd: MacdRefs }>>({});
+  const seriesInstances = useRef<Record<string, { main: ISeriesApi<"Candlestick">; ema1: ISeriesApi<"Line">; ema2: ISeriesApi<"Line">; se1: ISeriesApi<"Line">; se2: ISeriesApi<"Line">; markerPlugin: ISeriesMarkersPluginApi<Time>; labelPlugin: UTBotLabelsPrimitive; st1Plugin: SuperTrendPrimitive; st2Plugin: SuperTrendPrimitive; srmaPlugin: SentimentRangeMaPrimitive; pivotPlugin: PivotPointsPrimitive; macd: MacdRefs }>>({});
   const observers = useRef<Record<string, ResizeObserver>>({});
 
   // Nifty50 live chart state
@@ -177,7 +179,7 @@ export default function ChartDesktop() {
   const [nifty50Connected, setNifty50Connected] = useState(false);
   const nifty50ChartRef = useRef<HTMLDivElement | null>(null);
   const nifty50ChartInstance = useRef<IChartApi | null>(null);
-  const nifty50SeriesInstance = useRef<{ main: ISeriesApi<"Candlestick">; ema1: ISeriesApi<"Line">; ema2: ISeriesApi<"Line">; se1: ISeriesApi<"Line">; se2: ISeriesApi<"Line">; labelPlugin: UTBotLabelsPrimitive; st1Plugin: SuperTrendPrimitive; st2Plugin: SuperTrendPrimitive; srmaPlugin: SentimentRangeMaPrimitive; macd: MacdRefs } | null>(null);
+  const nifty50SeriesInstance = useRef<{ main: ISeriesApi<"Candlestick">; ema1: ISeriesApi<"Line">; ema2: ISeriesApi<"Line">; se1: ISeriesApi<"Line">; se2: ISeriesApi<"Line">; labelPlugin: UTBotLabelsPrimitive; st1Plugin: SuperTrendPrimitive; st2Plugin: SuperTrendPrimitive; srmaPlugin: SentimentRangeMaPrimitive; pivotPlugin: PivotPointsPrimitive; macd: MacdRefs } | null>(null);
   const nifty50Observer = useRef<ResizeObserver | null>(null);
 
   // Indicators state
@@ -983,6 +985,28 @@ export default function ChartDesktop() {
     return 9;
   });
 
+  const [pivotEnabled, setPivotEnabled] = useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("nifty_pivot_enabled");
+      return saved !== null ? saved === "true" : false;
+    }
+    return false;
+  });
+  const [pivotPColor, setPivotPColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("nifty_pivot_p_color")) || "#2962ff");
+  const [pivotRColor, setPivotRColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("nifty_pivot_r_color")) || "#dc2626");
+  const [pivotSColor, setPivotSColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("nifty_pivot_s_color")) || "#16a34a");
+
+  const [sPivotEnabled, setSPivotEnabled] = useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("strategy_pivot_enabled");
+      return saved !== null ? saved === "true" : false;
+    }
+    return false;
+  });
+  const [sPivotPColor, setSPivotPColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("strategy_pivot_p_color")) || "#2962ff");
+  const [sPivotRColor, setSPivotRColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("strategy_pivot_r_color")) || "#dc2626");
+  const [sPivotSColor, setSPivotSColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("strategy_pivot_s_color")) || "#16a34a");
+
   // Save indicator settings
   useEffect(() => {
     localStorage.setItem("nifty_ema1_enabled", String(ema1Enabled));
@@ -1073,6 +1097,11 @@ export default function ChartDesktop() {
     localStorage.setItem("nifty_st2_up_color", st2UpColor);
     localStorage.setItem("nifty_st2_down_color", st2DownColor);
 
+    localStorage.setItem("nifty_pivot_enabled", String(pivotEnabled));
+    localStorage.setItem("nifty_pivot_p_color", pivotPColor);
+    localStorage.setItem("nifty_pivot_r_color", pivotRColor);
+    localStorage.setItem("nifty_pivot_s_color", pivotSColor);
+
     localStorage.setItem("strategy_st1_enabled", String(sSt1Enabled));
     localStorage.setItem("strategy_st1_period", String(sSt1Period));
     localStorage.setItem("strategy_st1_mult", String(sSt1Mult));
@@ -1083,6 +1112,11 @@ export default function ChartDesktop() {
     localStorage.setItem("strategy_st2_mult", String(sSt2Mult));
     localStorage.setItem("strategy_st2_up_color", sSt2UpColor);
     localStorage.setItem("strategy_st2_down_color", sSt2DownColor);
+
+    localStorage.setItem("strategy_pivot_enabled", String(sPivotEnabled));
+    localStorage.setItem("strategy_pivot_p_color", sPivotPColor);
+    localStorage.setItem("strategy_pivot_r_color", sPivotRColor);
+    localStorage.setItem("strategy_pivot_s_color", sPivotSColor);
 
     localStorage.setItem("nifty_se_enabled", String(seEnabled));
     localStorage.setItem("nifty_se1_period", String(se1Period));
@@ -1185,6 +1219,8 @@ export default function ChartDesktop() {
     srmaEnabled, srmaLength, srmaTrig, srmaAtr, srmaMult, srmaRange, srmaColorStyle, srmaBullColor, srmaBearColor, srmaNeutralColor,
     macdEnabled, macdFast, macdSlow, macdSignal,
     sMacdEnabled, sMacdFast, sMacdSlow, sMacdSignal,
+    pivotEnabled, pivotPColor, pivotRColor, pivotSColor,
+    sPivotEnabled, sPivotPColor, sPivotRColor, sPivotSColor,
     sSu1Enabled, sSu1Key, sSu1Atr, sSu1BuyColor, sSu1SellColor,
     sSu2Enabled, sSu2Key, sSu2Atr, sSu2BuyColor, sSu2SellColor,
     sSuTime, sSuCount,
@@ -1347,8 +1383,11 @@ export default function ChartDesktop() {
       const srmaPlugin = new SentimentRangeMaPrimitive();
       series.attachPrimitive(srmaPlugin);
 
+      const pivotPlugin = new PivotPointsPrimitive();
+      series.attachPrimitive(pivotPlugin);
+
       nifty50ChartInstance.current = chart;
-      nifty50SeriesInstance.current = { main: series, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, labelPlugin, st1Plugin, st2Plugin, srmaPlugin, macd: null };
+      nifty50SeriesInstance.current = { main: series, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, labelPlugin, st1Plugin, st2Plugin, srmaPlugin, pivotPlugin, macd: null };
 
       const ro = new ResizeObserver(() => {
         if (!nifty50ChartInstance.current) return;
@@ -1360,7 +1399,7 @@ export default function ChartDesktop() {
     }
 
     if (!nifty50SeriesInstance.current) return;
-    const { main, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, labelPlugin, st1Plugin, st2Plugin, srmaPlugin } = nifty50SeriesInstance.current;
+    const { main, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, labelPlugin, st1Plugin, st2Plugin, srmaPlugin, pivotPlugin } = nifty50SeriesInstance.current;
 
     const mapped = allCandles
       .filter((c) => isValidCandle(c))
@@ -1474,6 +1513,9 @@ export default function ChartDesktop() {
         colorStyle: srmaColorStyle,
       }) : []);
 
+      pivotPlugin.setColors(pivotPColor, pivotRColor, pivotSColor);
+      pivotPlugin.setData(pivotEnabled ? calculateDailyPivots(validCandles) : []);
+
       se1Line?.setData(seEnabled ? shortMaSeries(displayCandles, se1Period, seTime, seCount, seMaType) : []);
       se2Line?.setData(seEnabled ? shortMaSeries(displayCandles, se2Period, seTime, seCount, seMaType) : []);
       se1Line?.applyOptions({ color: se1Color });
@@ -1516,7 +1558,8 @@ export default function ChartDesktop() {
       su2Enabled, su2Key, su2Atr, su2BuyColor, su2SellColor,
       suTime, suCount,
       srmaEnabled, srmaLength, srmaTrig, srmaAtr, srmaMult, srmaRange, srmaColorStyle, srmaBullColor, srmaBearColor, srmaNeutralColor,
-      macdEnabled, macdFast, macdSlow, macdSignal, niftyHeikenAshi]);
+      macdEnabled, macdFast, macdSlow, macdSignal, niftyHeikenAshi,
+      pivotEnabled, pivotPColor, pivotRColor, pivotSColor]);
 
   useEffect(() => {
     return () => {
@@ -1641,8 +1684,11 @@ export default function ChartDesktop() {
         const srmaPlugin = new SentimentRangeMaPrimitive();
         main.attachPrimitive(srmaPlugin);
 
+        const pivotPlugin = new PivotPointsPrimitive();
+        main.attachPrimitive(pivotPlugin);
+
         chartInstances.current[symbol] = chart;
-        seriesInstances.current[symbol] = { main, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, markerPlugin: createSeriesMarkers(main), labelPlugin, st1Plugin, st2Plugin, srmaPlugin, macd: null };
+        seriesInstances.current[symbol] = { main, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, markerPlugin: createSeriesMarkers(main), labelPlugin, st1Plugin, st2Plugin, srmaPlugin, pivotPlugin, macd: null };
 
         const ro = new ResizeObserver(() => {
           if (!chartInstances.current[symbol]) return;
@@ -1654,7 +1700,7 @@ export default function ChartDesktop() {
       }
 
       if (!seriesInstances.current[symbol]) return;
-      const { main, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, markerPlugin, labelPlugin, st1Plugin, st2Plugin, srmaPlugin } = seriesInstances.current[symbol];
+      const { main, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, markerPlugin, labelPlugin, st1Plugin, st2Plugin, srmaPlugin, pivotPlugin } = seriesInstances.current[symbol];
       main.applyOptions(niftySignalBindings[symbol] ? FAKE_CANDLE_COLORS : REAL_CANDLE_COLORS);
 
       const mapped = candles
@@ -1753,6 +1799,9 @@ export default function ChartDesktop() {
         st1Plugin.setData(sSt1Enabled ? calculateSuperTrend(displayCandles, sSt1Period, sSt1Mult) : []);
         st2Plugin.setData(sSt2Enabled ? calculateSuperTrend(displayCandles, sSt2Period, sSt2Mult) : []);
 
+        pivotPlugin.setColors(sPivotPColor, sPivotRColor, sPivotSColor);
+        pivotPlugin.setData(sPivotEnabled ? calculateDailyPivots(validCandles) : []);
+
         srmaPlugin.setColors(sSrmaBullColor, sSrmaBearColor, sSrmaNeutralColor);
         srmaPlugin.setData(sSrmaEnabled ? calculateSentimentRangeMA(displayCandles, {
           length: sSrmaLength,
@@ -1807,7 +1856,8 @@ export default function ChartDesktop() {
       sSu1Enabled, sSu1Key, sSu1Atr, sSu1BuyColor, sSu1SellColor,
       sSu2Enabled, sSu2Key, sSu2Atr, sSu2BuyColor, sSu2SellColor,
       sSuTime, sSuCount,
-      sSrmaEnabled, sSrmaLength, sSrmaTrig, sSrmaAtr, sSrmaMult, sSrmaRange, sSrmaColorStyle, sSrmaBullColor, sSrmaBearColor, sSrmaNeutralColor]);
+      sSrmaEnabled, sSrmaLength, sSrmaTrig, sSrmaAtr, sSrmaMult, sSrmaRange, sSrmaColorStyle, sSrmaBullColor, sSrmaBearColor, sSrmaNeutralColor,
+      sPivotEnabled, sPivotPColor, sPivotRColor, sPivotSColor]);
 
 
 
@@ -1849,7 +1899,8 @@ export default function ChartDesktop() {
           className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 shrink-0 text-xs mb-1 rounded-t-lg"
           style={{ background: "rgba(0,0,0,0.05)", border: "1px solid var(--theme-popup-field-border)", borderBottom: "none" }}
         >
-          <IndicatorMenu label="EMA" enabledCount={Number(ema1Enabled) + Number(ema2Enabled)}>
+          <IndicatorMenu label="MA" enabledCount={Number(ema1Enabled) + Number(ema2Enabled) + Number(seEnabled) + Number(srmaEnabled)}>
+            <div className="px-0.5 text-[9px] font-bold opacity-60 tracking-wider" style={{ color: "var(--theme-popup-label)" }}>EMA</div>
             <label className="flex items-center gap-1.5 cursor-pointer">
               <input type="checkbox" checked={ema1Enabled} onChange={(e) => setEma1Enabled(e.target.checked)} className="h-3.5 w-3.5 accent-blue-500 cursor-pointer" />
               <span style={{ color: ema1Color }} className="w-11 text-[10px] font-bold">EMA 1</span>
@@ -1873,6 +1924,98 @@ export default function ChartDesktop() {
                 fallback="30"
               />
               <input type="color" value={ema2Color} onChange={(e) => setEma2Color(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="EMA 2 color" />
+            </label>
+            <div className="my-1 border-t" style={{ borderColor: "var(--theme-popup-field-border)" }} />
+            <div className="px-0.5 text-[9px] font-bold opacity-60 tracking-wider" style={{ color: "var(--theme-popup-label)" }}>SHORT {seMaType.toUpperCase()}</div>
+            <label className="flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" checked={seEnabled} onChange={(e) => setSeEnabled(e.target.checked)} className="h-3.5 w-3.5 accent-purple-500 cursor-pointer" />
+              <span style={{ color: se1Color }} className="w-9 text-[10px] font-bold">MA 1</span>
+              <NumericField value={se1Period} onChange={setSe1Period} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="4" />
+              <input type="color" value={se1Color} onChange={(e) => setSe1Color(e.target.value)} className="w-6 h-6 cursor-pointer" style={{ border: "none", background: "none", padding: 0 }} title="MA 1 color" />
+            </label>
+            <label className="flex items-center gap-1.5 cursor-pointer">
+              <span className="w-3.5" />
+              <span style={{ color: se2Color }} className="w-9 text-[10px] font-bold">MA 2</span>
+              <NumericField value={se2Period} onChange={setSe2Period} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="8" />
+              <input type="color" value={se2Color} onChange={(e) => setSe2Color(e.target.value)} className="w-6 h-6 cursor-pointer" style={{ border: "none", background: "none", padding: 0 }} title="MA 2 color" />
+            </label>
+            <label className="flex items-center gap-1.5">
+              <span className="w-3.5" />
+              <span style={{ color: "var(--theme-popup-text)" }} className="w-9 text-[10px] font-bold">AT</span>
+              <input
+                value={seTime}
+                onChange={(e) => setSeTime(e.target.value)}
+                placeholder="LATEST"
+                className="w-14 h-6 rounded text-center text-[10px] font-bold"
+                style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }}
+              />
+            </label>
+            <label className="flex items-center gap-1.5">
+              <span className="w-3.5" />
+              <span style={{ color: "var(--theme-popup-text)" }} className="w-9 text-[10px] font-bold">LAST</span>
+              <NumericField value={seCount} onChange={setSeCount} className="w-10 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="30" />
+              <span style={{ color: "var(--theme-popup-text)", fontSize: "10px", fontWeight: "bold" }}>CANDLES</span>
+            </label>
+            <label className="flex items-center gap-1.5">
+              <span className="w-3.5" />
+              <span style={{ color: "var(--theme-popup-text)" }} className="w-9 text-[10px] font-bold">TYPE</span>
+              <select
+                value={seMaType}
+                onChange={(e) => setSeMaType(e.target.value as ShortMaType)}
+                className="h-6 rounded text-center text-[10px] font-bold px-1"
+                style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }}
+              >
+                {SHORT_MA_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </select>
+            </label>
+            <div className="my-1 border-t" style={{ borderColor: "var(--theme-popup-field-border)" }} />
+            <div className="px-0.5 text-[9px] font-bold opacity-60 tracking-wider" style={{ color: "var(--theme-popup-label)" }}>SR MA</div>
+            <div className="flex items-center gap-1.5 px-0.5 text-[8px] font-bold opacity-60">
+              <span className="w-3.5" />
+              <span className="w-10">NAME</span>
+              <span className="w-8 text-center">LEN</span>
+              <span className="w-8 text-center">TRIG</span>
+              <span className="w-8 text-center">ATR</span>
+              <span className="w-8 text-center">MULT</span>
+            </div>
+            <label className="flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" checked={srmaEnabled} onChange={(e) => setSrmaEnabled(e.target.checked)} className="h-3.5 w-3.5 accent-emerald-500 cursor-pointer" />
+              <span style={{ color: srmaBullColor }} className="w-10 text-[10px] font-bold">SRMA</span>
+              <NumericField value={srmaLength} onChange={setSrmaLength} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="20" />
+              <NumericField value={srmaTrig} onChange={setSrmaTrig} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="4" />
+              <NumericField value={srmaAtr} onChange={setSrmaAtr} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="200" />
+              <NumericField value={srmaMult} onChange={setSrmaMult} allowDecimal className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="6" />
+            </label>
+            <label className="flex items-center gap-1.5">
+              <span className="w-3.5" />
+              <span style={{ color: "var(--theme-popup-text)" }} className="w-10 text-[10px] font-bold">RANGE</span>
+              <select
+                value={srmaRange}
+                onChange={(e) => setSrmaRange(e.target.value as "body" | "wick")}
+                className="h-6 rounded text-center text-[10px] font-bold px-1"
+                style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }}
+              >
+                <option value="body">BODY</option>
+                <option value="wick">WICK</option>
+              </select>
+              <span style={{ color: "var(--theme-popup-text)" }} className="w-9 text-[10px] font-bold ml-1">COLOR</span>
+              <select
+                value={srmaColorStyle}
+                onChange={(e) => setSrmaColorStyle(e.target.value as "direction" | "cross" | "solid")}
+                className="h-6 rounded text-center text-[10px] font-bold px-1"
+                style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }}
+              >
+                <option value="direction">DIRECTION</option>
+                <option value="cross">CROSS</option>
+                <option value="solid">SOLID</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5">
+              <span className="w-3.5" />
+              <span style={{ color: "var(--theme-popup-text)" }} className="w-10 text-[10px] font-bold">COLORS</span>
+              <input type="color" value={srmaBullColor} onChange={(e) => setSrmaBullColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="SR MA bullish color" />
+              <input type="color" value={srmaBearColor} onChange={(e) => setSrmaBearColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="SR MA bearish color" />
+              <input type="color" value={srmaNeutralColor} onChange={(e) => setSrmaNeutralColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="SR MA neutral color" />
             </label>
           </IndicatorMenu>
           <IndicatorMenu label="UTBOT" enabledCount={Number(utbot1Enabled) + Number(utbot2Enabled) + Number(utbot3Enabled) + Number(utbot4Enabled) + Number(utbot5Enabled)}>
@@ -1951,49 +2094,6 @@ export default function ChartDesktop() {
               <input type="color" value={st2DownColor} onChange={(e) => setSt2DownColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="ST 2 Down trend color" />
             </label>
           </IndicatorMenu>
-          <IndicatorMenu label={`SHORT ${seMaType.toUpperCase()}`} enabledCount={Number(seEnabled)}>
-            <label className="flex items-center gap-1.5 cursor-pointer">
-              <input type="checkbox" checked={seEnabled} onChange={(e) => setSeEnabled(e.target.checked)} className="h-3.5 w-3.5 accent-purple-500 cursor-pointer" />
-              <span style={{ color: se1Color }} className="w-9 text-[10px] font-bold">MA 1</span>
-              <NumericField value={se1Period} onChange={setSe1Period} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="4" />
-              <input type="color" value={se1Color} onChange={(e) => setSe1Color(e.target.value)} className="w-6 h-6 cursor-pointer" style={{ border: "none", background: "none", padding: 0 }} title="MA 1 color" />
-            </label>
-            <label className="flex items-center gap-1.5 cursor-pointer">
-              <span className="w-3.5" />
-              <span style={{ color: se2Color }} className="w-9 text-[10px] font-bold">MA 2</span>
-              <NumericField value={se2Period} onChange={setSe2Period} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="8" />
-              <input type="color" value={se2Color} onChange={(e) => setSe2Color(e.target.value)} className="w-6 h-6 cursor-pointer" style={{ border: "none", background: "none", padding: 0 }} title="MA 2 color" />
-            </label>
-            <label className="flex items-center gap-1.5">
-              <span className="w-3.5" />
-              <span style={{ color: "var(--theme-popup-text)" }} className="w-9 text-[10px] font-bold">AT</span>
-              <input
-                value={seTime}
-                onChange={(e) => setSeTime(e.target.value)}
-                placeholder="LATEST"
-                className="w-14 h-6 rounded text-center text-[10px] font-bold"
-                style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }}
-              />
-            </label>
-            <label className="flex items-center gap-1.5">
-              <span className="w-3.5" />
-              <span style={{ color: "var(--theme-popup-text)" }} className="w-9 text-[10px] font-bold">LAST</span>
-              <NumericField value={seCount} onChange={setSeCount} className="w-10 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="30" />
-              <span style={{ color: "var(--theme-popup-text)", fontSize: "10px", fontWeight: "bold" }}>CANDLES</span>
-            </label>
-            <label className="flex items-center gap-1.5">
-              <span className="w-3.5" />
-              <span style={{ color: "var(--theme-popup-text)" }} className="w-9 text-[10px] font-bold">TYPE</span>
-              <select
-                value={seMaType}
-                onChange={(e) => setSeMaType(e.target.value as ShortMaType)}
-                className="h-6 rounded text-center text-[10px] font-bold px-1"
-                style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }}
-              >
-                {SHORT_MA_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-              </select>
-            </label>
-          </IndicatorMenu>
           <IndicatorMenu label="SHORT UTB" enabledCount={Number(su1Enabled) + Number(su2Enabled)}>
             <div className="flex items-center gap-1.5 px-0.5 text-[8px] font-bold opacity-60">
               <span className="w-3.5" />
@@ -2037,53 +2137,18 @@ export default function ChartDesktop() {
               <span style={{ color: "var(--theme-popup-text)", fontSize: "10px", fontWeight: "bold" }}>CANDLES</span>
             </label>
           </IndicatorMenu>
-          <IndicatorMenu label="SR MA" enabledCount={Number(srmaEnabled)}>
-            <div className="flex items-center gap-1.5 px-0.5 text-[8px] font-bold opacity-60">
-              <span className="w-3.5" />
-              <span className="w-10">NAME</span>
-              <span className="w-8 text-center">LEN</span>
-              <span className="w-8 text-center">TRIG</span>
-              <span className="w-8 text-center">ATR</span>
-              <span className="w-8 text-center">MULT</span>
-            </div>
+          <IndicatorMenu label="PIVOT" enabledCount={Number(pivotEnabled)}>
             <label className="flex items-center gap-1.5 cursor-pointer">
-              <input type="checkbox" checked={srmaEnabled} onChange={(e) => setSrmaEnabled(e.target.checked)} className="h-3.5 w-3.5 accent-emerald-500 cursor-pointer" />
-              <span style={{ color: srmaBullColor }} className="w-10 text-[10px] font-bold">SRMA</span>
-              <NumericField value={srmaLength} onChange={setSrmaLength} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="20" />
-              <NumericField value={srmaTrig} onChange={setSrmaTrig} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="4" />
-              <NumericField value={srmaAtr} onChange={setSrmaAtr} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="200" />
-              <NumericField value={srmaMult} onChange={setSrmaMult} allowDecimal className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="6" />
+              <input type="checkbox" checked={pivotEnabled} onChange={(e) => setPivotEnabled(e.target.checked)} className="h-3.5 w-3.5 accent-blue-500 cursor-pointer" />
+              <span style={{ color: pivotPColor }} className="w-11 text-[10px] font-bold">PIVOT</span>
+              <span className="text-[10px] font-bold" style={{ color: "var(--theme-popup-label)" }}>DAILY</span>
             </label>
             <label className="flex items-center gap-1.5">
               <span className="w-3.5" />
-              <span style={{ color: "var(--theme-popup-text)" }} className="w-10 text-[10px] font-bold">RANGE</span>
-              <select
-                value={srmaRange}
-                onChange={(e) => setSrmaRange(e.target.value as "body" | "wick")}
-                className="h-6 rounded text-center text-[10px] font-bold px-1"
-                style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }}
-              >
-                <option value="body">BODY</option>
-                <option value="wick">WICK</option>
-              </select>
-              <span style={{ color: "var(--theme-popup-text)" }} className="w-9 text-[10px] font-bold ml-1">COLOR</span>
-              <select
-                value={srmaColorStyle}
-                onChange={(e) => setSrmaColorStyle(e.target.value as "direction" | "cross" | "solid")}
-                className="h-6 rounded text-center text-[10px] font-bold px-1"
-                style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }}
-              >
-                <option value="direction">DIRECTION</option>
-                <option value="cross">CROSS</option>
-                <option value="solid">SOLID</option>
-              </select>
-            </label>
-            <label className="flex items-center gap-1.5">
-              <span className="w-3.5" />
-              <span style={{ color: "var(--theme-popup-text)" }} className="w-10 text-[10px] font-bold">COLORS</span>
-              <input type="color" value={srmaBullColor} onChange={(e) => setSrmaBullColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="SR MA bullish color" />
-              <input type="color" value={srmaBearColor} onChange={(e) => setSrmaBearColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="SR MA bearish color" />
-              <input type="color" value={srmaNeutralColor} onChange={(e) => setSrmaNeutralColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="SR MA neutral color" />
+              <span style={{ color: "var(--theme-popup-text)" }} className="w-11 text-[10px] font-bold">COLORS</span>
+              <input type="color" value={pivotPColor} onChange={(e) => setPivotPColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="Pivot (P) line color" />
+              <input type="color" value={pivotRColor} onChange={(e) => setPivotRColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="Resistance (R1–R3) color" />
+              <input type="color" value={pivotSColor} onChange={(e) => setPivotSColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="Support (S1–S3) color" />
             </label>
           </IndicatorMenu>
           <IndicatorMenu label="MACD" enabledCount={Number(macdEnabled)}>
@@ -2154,7 +2219,8 @@ export default function ChartDesktop() {
               className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 shrink-0 text-xs mb-1 rounded-t-lg"
               style={{ background: "rgba(0,0,0,0.05)", border: "1px solid var(--theme-popup-field-border)", borderBottom: "none" }}
             >
-            <IndicatorMenu label="EMA" enabledCount={Number(sEma1Enabled) + Number(sEma2Enabled)}>
+            <IndicatorMenu label="MA" enabledCount={Number(sEma1Enabled) + Number(sEma2Enabled) + Number(sSeEnabled) + Number(sSrmaEnabled)}>
+              <div className="px-0.5 text-[9px] font-bold opacity-60 tracking-wider" style={{ color: "var(--theme-popup-label)" }}>EMA</div>
               <label className="flex items-center gap-1.5 cursor-pointer">
                 <input type="checkbox" checked={sEma1Enabled} onChange={(e) => setSEma1Enabled(e.target.checked)} className="h-3.5 w-3.5 accent-blue-500 cursor-pointer" />
                 <span style={{ color: sEma1Color }} className="w-11 text-[10px] font-bold">EMA 1</span>
@@ -2166,6 +2232,98 @@ export default function ChartDesktop() {
                 <span style={{ color: sEma2Color }} className="w-11 text-[10px] font-bold">EMA 2</span>
                 <NumericField value={sEma2Period} onChange={setSEma2Period} className="w-9 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="20" />
                 <input type="color" value={sEma2Color} onChange={(e) => setSEma2Color(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="EMA 2 color" />
+              </label>
+              <div className="my-1 border-t" style={{ borderColor: "var(--theme-popup-field-border)" }} />
+              <div className="px-0.5 text-[9px] font-bold opacity-60 tracking-wider" style={{ color: "var(--theme-popup-label)" }}>SHORT {sSeMaType.toUpperCase()}</div>
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" checked={sSeEnabled} onChange={(e) => setSSeEnabled(e.target.checked)} className="h-3.5 w-3.5 accent-purple-500 cursor-pointer" />
+                <span style={{ color: sSe1Color }} className="w-9 text-[10px] font-bold">MA 1</span>
+                <NumericField value={sSe1Period} onChange={setSSe1Period} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="4" />
+                <input type="color" value={sSe1Color} onChange={(e) => setSSe1Color(e.target.value)} className="w-6 h-6 cursor-pointer" style={{ border: "none", background: "none", padding: 0 }} title="MA 1 color" />
+              </label>
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <span className="w-3.5" />
+                <span style={{ color: sSe2Color }} className="w-9 text-[10px] font-bold">MA 2</span>
+                <NumericField value={sSe2Period} onChange={setSSe2Period} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="8" />
+                <input type="color" value={sSe2Color} onChange={(e) => setSSe2Color(e.target.value)} className="w-6 h-6 cursor-pointer" style={{ border: "none", background: "none", padding: 0 }} title="MA 2 color" />
+              </label>
+              <label className="flex items-center gap-1.5">
+                <span className="w-3.5" />
+                <span style={{ color: "var(--theme-popup-text)" }} className="w-9 text-[10px] font-bold">AT</span>
+                <input
+                  value={sSeTime}
+                  onChange={(e) => setSSeTime(e.target.value)}
+                  placeholder="LATEST"
+                  className="w-14 h-6 rounded text-center text-[10px] font-bold"
+                  style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }}
+                />
+              </label>
+              <label className="flex items-center gap-1.5">
+                <span className="w-3.5" />
+                <span style={{ color: "var(--theme-popup-text)" }} className="w-9 text-[10px] font-bold">LAST</span>
+                <NumericField value={sSeCount} onChange={setSSeCount} className="w-10 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="30" />
+                <span style={{ color: "var(--theme-popup-text)", fontSize: "10px", fontWeight: "bold" }}>CANDLES</span>
+              </label>
+              <label className="flex items-center gap-1.5">
+                <span className="w-3.5" />
+                <span style={{ color: "var(--theme-popup-text)" }} className="w-9 text-[10px] font-bold">TYPE</span>
+                <select
+                  value={sSeMaType}
+                  onChange={(e) => setSSeMaType(e.target.value as ShortMaType)}
+                  className="h-6 rounded text-center text-[10px] font-bold px-1"
+                  style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }}
+                >
+                  {SHORT_MA_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                </select>
+              </label>
+              <div className="my-1 border-t" style={{ borderColor: "var(--theme-popup-field-border)" }} />
+              <div className="px-0.5 text-[9px] font-bold opacity-60 tracking-wider" style={{ color: "var(--theme-popup-label)" }}>SR MA</div>
+              <div className="flex items-center gap-1.5 px-0.5 text-[8px] font-bold opacity-60">
+                <span className="w-3.5" />
+                <span className="w-10">NAME</span>
+                <span className="w-8 text-center">LEN</span>
+                <span className="w-8 text-center">TRIG</span>
+                <span className="w-8 text-center">ATR</span>
+                <span className="w-8 text-center">MULT</span>
+              </div>
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" checked={sSrmaEnabled} onChange={(e) => setSSrmaEnabled(e.target.checked)} className="h-3.5 w-3.5 accent-emerald-500 cursor-pointer" />
+                <span style={{ color: sSrmaBullColor }} className="w-10 text-[10px] font-bold">SRMA</span>
+                <NumericField value={sSrmaLength} onChange={setSSrmaLength} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="20" />
+                <NumericField value={sSrmaTrig} onChange={setSSrmaTrig} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="4" />
+                <NumericField value={sSrmaAtr} onChange={setSSrmaAtr} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="200" />
+                <NumericField value={sSrmaMult} onChange={setSSrmaMult} allowDecimal className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="6" />
+              </label>
+              <label className="flex items-center gap-1.5">
+                <span className="w-3.5" />
+                <span style={{ color: "var(--theme-popup-text)" }} className="w-10 text-[10px] font-bold">RANGE</span>
+                <select
+                  value={sSrmaRange}
+                  onChange={(e) => setSSrmaRange(e.target.value as "body" | "wick")}
+                  className="h-6 rounded text-center text-[10px] font-bold px-1"
+                  style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }}
+                >
+                  <option value="body">BODY</option>
+                  <option value="wick">WICK</option>
+                </select>
+                <span style={{ color: "var(--theme-popup-text)" }} className="w-9 text-[10px] font-bold ml-1">COLOR</span>
+                <select
+                  value={sSrmaColorStyle}
+                  onChange={(e) => setSSrmaColorStyle(e.target.value as "direction" | "cross" | "solid")}
+                  className="h-6 rounded text-center text-[10px] font-bold px-1"
+                  style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }}
+                >
+                  <option value="direction">DIRECTION</option>
+                  <option value="cross">CROSS</option>
+                  <option value="solid">SOLID</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-1.5">
+                <span className="w-3.5" />
+                <span style={{ color: "var(--theme-popup-text)" }} className="w-10 text-[10px] font-bold">COLORS</span>
+                <input type="color" value={sSrmaBullColor} onChange={(e) => setSSrmaBullColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="SR MA bullish color" />
+                <input type="color" value={sSrmaBearColor} onChange={(e) => setSSrmaBearColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="SR MA bearish color" />
+                <input type="color" value={sSrmaNeutralColor} onChange={(e) => setSSrmaNeutralColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="SR MA neutral color" />
               </label>
             </IndicatorMenu>
             <IndicatorMenu label="UTBOT" enabledCount={Number(sUtbot1Enabled) + Number(sUtbot2Enabled) + Number(sUtbot3Enabled) + Number(sUtbot4Enabled) + Number(sUtbot5Enabled)}>
@@ -2244,49 +2402,6 @@ export default function ChartDesktop() {
                 <input type="color" value={sSt2DownColor} onChange={(e) => setSSt2DownColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="ST 2 Down trend color" />
               </label>
             </IndicatorMenu>
-            <IndicatorMenu label={`SHORT ${sSeMaType.toUpperCase()}`} enabledCount={Number(sSeEnabled)}>
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" checked={sSeEnabled} onChange={(e) => setSSeEnabled(e.target.checked)} className="h-3.5 w-3.5 accent-purple-500 cursor-pointer" />
-                <span style={{ color: sSe1Color }} className="w-9 text-[10px] font-bold">MA 1</span>
-                <NumericField value={sSe1Period} onChange={setSSe1Period} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="4" />
-                <input type="color" value={sSe1Color} onChange={(e) => setSSe1Color(e.target.value)} className="w-6 h-6 cursor-pointer" style={{ border: "none", background: "none", padding: 0 }} title="MA 1 color" />
-              </label>
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <span className="w-3.5" />
-                <span style={{ color: sSe2Color }} className="w-9 text-[10px] font-bold">MA 2</span>
-                <NumericField value={sSe2Period} onChange={setSSe2Period} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="8" />
-                <input type="color" value={sSe2Color} onChange={(e) => setSSe2Color(e.target.value)} className="w-6 h-6 cursor-pointer" style={{ border: "none", background: "none", padding: 0 }} title="MA 2 color" />
-              </label>
-              <label className="flex items-center gap-1.5">
-                <span className="w-3.5" />
-                <span style={{ color: "var(--theme-popup-text)" }} className="w-9 text-[10px] font-bold">AT</span>
-                <input
-                  value={sSeTime}
-                  onChange={(e) => setSSeTime(e.target.value)}
-                  placeholder="LATEST"
-                  className="w-14 h-6 rounded text-center text-[10px] font-bold"
-                  style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }}
-                />
-              </label>
-              <label className="flex items-center gap-1.5">
-                <span className="w-3.5" />
-                <span style={{ color: "var(--theme-popup-text)" }} className="w-9 text-[10px] font-bold">LAST</span>
-                <NumericField value={sSeCount} onChange={setSSeCount} className="w-10 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="30" />
-                <span style={{ color: "var(--theme-popup-text)", fontSize: "10px", fontWeight: "bold" }}>CANDLES</span>
-              </label>
-              <label className="flex items-center gap-1.5">
-                <span className="w-3.5" />
-                <span style={{ color: "var(--theme-popup-text)" }} className="w-9 text-[10px] font-bold">TYPE</span>
-                <select
-                  value={sSeMaType}
-                  onChange={(e) => setSSeMaType(e.target.value as ShortMaType)}
-                  className="h-6 rounded text-center text-[10px] font-bold px-1"
-                  style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }}
-                >
-                  {SHORT_MA_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                </select>
-              </label>
-            </IndicatorMenu>
             <IndicatorMenu label="SHORT UTB" enabledCount={Number(sSu1Enabled) + Number(sSu2Enabled)}>
               <div className="flex items-center gap-1.5 px-0.5 text-[8px] font-bold opacity-60">
                 <span className="w-3.5" />
@@ -2330,53 +2445,18 @@ export default function ChartDesktop() {
                 <span style={{ color: "var(--theme-popup-text)", fontSize: "10px", fontWeight: "bold" }}>CANDLES</span>
               </label>
             </IndicatorMenu>
-            <IndicatorMenu label="SR MA" enabledCount={Number(sSrmaEnabled)}>
-              <div className="flex items-center gap-1.5 px-0.5 text-[8px] font-bold opacity-60">
-                <span className="w-3.5" />
-                <span className="w-10">NAME</span>
-                <span className="w-8 text-center">LEN</span>
-                <span className="w-8 text-center">TRIG</span>
-                <span className="w-8 text-center">ATR</span>
-                <span className="w-8 text-center">MULT</span>
-              </div>
+            <IndicatorMenu label="PIVOT" enabledCount={Number(sPivotEnabled)}>
               <label className="flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" checked={sSrmaEnabled} onChange={(e) => setSSrmaEnabled(e.target.checked)} className="h-3.5 w-3.5 accent-emerald-500 cursor-pointer" />
-                <span style={{ color: sSrmaBullColor }} className="w-10 text-[10px] font-bold">SRMA</span>
-                <NumericField value={sSrmaLength} onChange={setSSrmaLength} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="20" />
-                <NumericField value={sSrmaTrig} onChange={setSSrmaTrig} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="4" />
-                <NumericField value={sSrmaAtr} onChange={setSSrmaAtr} className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="200" />
-                <NumericField value={sSrmaMult} onChange={setSSrmaMult} allowDecimal className="w-8 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="6" />
+                <input type="checkbox" checked={sPivotEnabled} onChange={(e) => setSPivotEnabled(e.target.checked)} className="h-3.5 w-3.5 accent-blue-500 cursor-pointer" />
+                <span style={{ color: sPivotPColor }} className="w-11 text-[10px] font-bold">PIVOT</span>
+                <span className="text-[10px] font-bold" style={{ color: "var(--theme-popup-label)" }}>DAILY</span>
               </label>
               <label className="flex items-center gap-1.5">
                 <span className="w-3.5" />
-                <span style={{ color: "var(--theme-popup-text)" }} className="w-10 text-[10px] font-bold">RANGE</span>
-                <select
-                  value={sSrmaRange}
-                  onChange={(e) => setSSrmaRange(e.target.value as "body" | "wick")}
-                  className="h-6 rounded text-center text-[10px] font-bold px-1"
-                  style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }}
-                >
-                  <option value="body">BODY</option>
-                  <option value="wick">WICK</option>
-                </select>
-                <span style={{ color: "var(--theme-popup-text)" }} className="w-9 text-[10px] font-bold ml-1">COLOR</span>
-                <select
-                  value={sSrmaColorStyle}
-                  onChange={(e) => setSSrmaColorStyle(e.target.value as "direction" | "cross" | "solid")}
-                  className="h-6 rounded text-center text-[10px] font-bold px-1"
-                  style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }}
-                >
-                  <option value="direction">DIRECTION</option>
-                  <option value="cross">CROSS</option>
-                  <option value="solid">SOLID</option>
-                </select>
-              </label>
-              <label className="flex items-center gap-1.5">
-                <span className="w-3.5" />
-                <span style={{ color: "var(--theme-popup-text)" }} className="w-10 text-[10px] font-bold">COLORS</span>
-                <input type="color" value={sSrmaBullColor} onChange={(e) => setSSrmaBullColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="SR MA bullish color" />
-                <input type="color" value={sSrmaBearColor} onChange={(e) => setSSrmaBearColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="SR MA bearish color" />
-                <input type="color" value={sSrmaNeutralColor} onChange={(e) => setSSrmaNeutralColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="SR MA neutral color" />
+                <span style={{ color: "var(--theme-popup-text)" }} className="w-11 text-[10px] font-bold">COLORS</span>
+                <input type="color" value={sPivotPColor} onChange={(e) => setSPivotPColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="Pivot (P) line color" />
+                <input type="color" value={sPivotRColor} onChange={(e) => setSPivotRColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="Resistance (R1–R3) color" />
+                <input type="color" value={sPivotSColor} onChange={(e) => setSPivotSColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="Support (S1–S3) color" />
               </label>
             </IndicatorMenu>
             <IndicatorMenu label="MACD" enabledCount={Number(sMacdEnabled)}>
