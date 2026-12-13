@@ -34,6 +34,8 @@ let sharedWatchdogSettings = {
   liveReversalSlHoldSec: 10,
   liveReversalRoomMin: 30,
   liveReversalRoomPts: 40,
+  pivotZoneWidthAtr: 0.3,
+  pivotZoneRoomAtr: 0.4,
   trendScalpMinHealthyBody: 10,
   trendScalpSlPoints: 8,
   trendScalpSlHoldSec: 10,

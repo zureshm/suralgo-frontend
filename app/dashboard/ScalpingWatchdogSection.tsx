@@ -52,6 +52,8 @@ export default function ScalpingWatchdogSection({
   const liveReversalSlHoldSec = scalpSettings.liveReversalSlHoldSec;
   const liveReversalRoomMin = scalpSettings.liveReversalRoomMin;
   const liveReversalRoomPts = scalpSettings.liveReversalRoomPts;
+  const pivotZoneWidthAtr = scalpSettings.pivotZoneWidthAtr;
+  const pivotZoneRoomAtr = scalpSettings.pivotZoneRoomAtr;
   const trendScalpMinHealthyBody = scalpSettings.trendScalpMinHealthyBody;
   const trendScalpSlPoints = scalpSettings.trendScalpSlPoints;
   const trendScalpSlHoldSec = scalpSettings.trendScalpSlHoldSec;
@@ -73,6 +75,8 @@ export default function ScalpingWatchdogSection({
   const onChangeLiveSlHoldSec = (val: number) => updateScalpSettings({ liveReversalSlHoldSec: val });
   const onChangeLiveRoomMin = (val: number) => updateScalpSettings({ liveReversalRoomMin: val });
   const onChangeLiveRoomPts = (val: number) => updateScalpSettings({ liveReversalRoomPts: val });
+  const onChangePivotZoneWidthAtr = (val: number) => updateScalpSettings({ pivotZoneWidthAtr: val });
+  const onChangePivotZoneRoomAtr = (val: number) => updateScalpSettings({ pivotZoneRoomAtr: val });
   const onChangeTrendMinHealthyBody = (val: number) => updateScalpSettings({ trendScalpMinHealthyBody: val });
   const onChangeTrendSlPoints = (val: number) => updateScalpSettings({ trendScalpSlPoints: val });
   const onChangeTrendSlHoldSec = (val: number) => updateScalpSettings({ trendScalpSlHoldSec: val });
@@ -860,6 +864,41 @@ export default function ScalpingWatchdogSection({
               /> seconds &rarr; BUY. If the candle&apos;s body touches EMA30, the setup is cancelled (wicks may cross).
             </div>
             <div>
+              &bull; <span className="font-semibold text-violet-400">Pivot-zone veto:</span> setups are skipped when the break level sits inside a pivot zone or has less than{" "}
+              <input
+                type="number"
+                min={0}
+                max={3}
+                step={0.1}
+                value={pivotZoneRoomAtr}
+                disabled={disabled || !scalpingEnabled || !trendScalpEnabled}
+                onChange={(e) => onChangePivotZoneRoomAtr(Math.min(3, Math.max(0, Number(e.target.value) || 0)))}
+                className="w-12 h-5 px-1 border rounded text-center text-[11px] font-bold focus:outline-none align-middle"
+                style={{
+                  background: "var(--theme-popup-field-bg)",
+                  color: "var(--theme-popup-text)",
+                  borderColor: "var(--theme-popup-field-border)",
+                }}
+              />
+              {" "}&times;ATR(14) room to the next zone edge (zones = P/R/S levels &plusmn;{" "}
+              <input
+                type="number"
+                min={0.05}
+                max={2}
+                step={0.05}
+                value={pivotZoneWidthAtr}
+                disabled={disabled || !scalpingEnabled || !trendScalpEnabled}
+                onChange={(e) => onChangePivotZoneWidthAtr(Math.min(2, Math.max(0.05, Number(e.target.value) || 0.3)))}
+                className="w-12 h-5 px-1 border rounded text-center text-[11px] font-bold focus:outline-none align-middle"
+                style={{
+                  background: "var(--theme-popup-field-bg)",
+                  color: "var(--theme-popup-text)",
+                  borderColor: "var(--theme-popup-field-border)",
+                }}
+              />
+              {" "}&times;ATR wide). CE checks resistance above, PE support below; 0 room disables.
+            </div>
+            <div>
               &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the setup candle&apos;s close. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{trendScalpSlPoints} pts</span> for {trendScalpSlHoldSec} seconds straight.
             </div>
           </div>
@@ -1003,6 +1042,41 @@ export default function ScalpingWatchdogSection({
             </div>
             <div>
               &bull; <span className="font-semibold text-amber-400">Trigger:</span> the live candle&apos;s price exceeding the 3-candle high fires BUY CE instantly &mdash; armed only for that one candle. PE mirrors: 3 reds below EMA30 with falling closes, break below the 3-candle low.
+            </div>
+            <div>
+              &bull; <span className="font-semibold text-amber-400">Pivot-zone veto:</span> setups are skipped when the 3-candle extreme sits inside a pivot zone or has less than{" "}
+              <input
+                type="number"
+                min={0}
+                max={3}
+                step={0.1}
+                value={pivotZoneRoomAtr}
+                disabled={disabled || !scalpingEnabled || !trendJumpEnabled}
+                onChange={(e) => onChangePivotZoneRoomAtr(Math.min(3, Math.max(0, Number(e.target.value) || 0)))}
+                className="w-12 h-5 px-1 border rounded text-center text-[11px] font-bold focus:outline-none align-middle"
+                style={{
+                  background: "var(--theme-popup-field-bg)",
+                  color: "var(--theme-popup-text)",
+                  borderColor: "var(--theme-popup-field-border)",
+                }}
+              />
+              {" "}&times;ATR(14) room to the next zone edge (zones = P/R/S levels &plusmn;{" "}
+              <input
+                type="number"
+                min={0.05}
+                max={2}
+                step={0.05}
+                value={pivotZoneWidthAtr}
+                disabled={disabled || !scalpingEnabled || !trendJumpEnabled}
+                onChange={(e) => onChangePivotZoneWidthAtr(Math.min(2, Math.max(0.05, Number(e.target.value) || 0.3)))}
+                className="w-12 h-5 px-1 border rounded text-center text-[11px] font-bold focus:outline-none align-middle"
+                style={{
+                  background: "var(--theme-popup-field-bg)",
+                  color: "var(--theme-popup-text)",
+                  borderColor: "var(--theme-popup-field-border)",
+                }}
+              />
+              {" "}&times;ATR wide). CE checks resistance above, PE support below; 0 room disables.
             </div>
             <div>
               &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the setup candle&apos;s close. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{trendJumpSlPoints} pts</span> for {trendJumpSlHoldSec} seconds straight.

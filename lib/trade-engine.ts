@@ -669,6 +669,8 @@ export interface WatchdogSettings {
   liveReversalSlHoldSec?: number;
   liveReversalRoomMin?: number;
   liveReversalRoomPts?: number;
+  pivotZoneWidthAtr?: number;
+  pivotZoneRoomAtr?: number;
   trendScalpMinHealthyBody?: number;
   trendScalpSlPoints?: number;
   trendScalpSlHoldSec?: number;
@@ -711,6 +713,8 @@ let liveReversalMinHealthyBody = 10;
 let liveReversalSlPoints = 8;
 let liveReversalRoomMin = 30;
 let liveReversalRoomPts = 40;
+let pivotZoneWidthAtr = 0.3;
+let pivotZoneRoomAtr = 0.4;
 let liveReversalSlHoldSec = 10;
 let trendScalpMinHealthyBody = 10;
 let trendScalpSlPoints = 8;
@@ -756,6 +760,8 @@ export function getWatchdogSettings(): WatchdogSettings {
     liveReversalSlHoldSec,
     liveReversalRoomMin,
     liveReversalRoomPts,
+    pivotZoneWidthAtr,
+    pivotZoneRoomAtr,
     trendScalpMinHealthyBody,
     trendScalpSlPoints,
     trendScalpSlHoldSec,
@@ -824,6 +830,12 @@ export function setWatchdogSettings(settings: Partial<WatchdogSettings>) {
   }
   if (typeof settings.liveReversalRoomPts === "number" && Number.isFinite(settings.liveReversalRoomPts)) {
     liveReversalRoomPts = Math.max(0, settings.liveReversalRoomPts);
+  }
+  if (typeof settings.pivotZoneWidthAtr === "number" && Number.isFinite(settings.pivotZoneWidthAtr)) {
+    pivotZoneWidthAtr = Math.min(2, Math.max(0.05, settings.pivotZoneWidthAtr));
+  }
+  if (typeof settings.pivotZoneRoomAtr === "number" && Number.isFinite(settings.pivotZoneRoomAtr)) {
+    pivotZoneRoomAtr = Math.min(3, Math.max(0, settings.pivotZoneRoomAtr));
   }
   if (typeof settings.liveReversalSlHoldSec === "number" && Number.isFinite(settings.liveReversalSlHoldSec)) {
     liveReversalSlHoldSec = Math.max(1, Math.round(settings.liveReversalSlHoldSec));
@@ -1258,6 +1270,8 @@ function loadState() {
       if (typeof data.liveReversalSlHoldSec === "number" && Number.isFinite(data.liveReversalSlHoldSec)) liveReversalSlHoldSec = Math.max(1, Math.round(data.liveReversalSlHoldSec));
       if (typeof data.liveReversalRoomMin === "number" && Number.isFinite(data.liveReversalRoomMin)) liveReversalRoomMin = Math.max(1, Math.round(data.liveReversalRoomMin));
       if (typeof data.liveReversalRoomPts === "number" && Number.isFinite(data.liveReversalRoomPts)) liveReversalRoomPts = Math.max(0, data.liveReversalRoomPts);
+      if (typeof data.pivotZoneWidthAtr === "number" && Number.isFinite(data.pivotZoneWidthAtr)) pivotZoneWidthAtr = Math.min(2, Math.max(0.05, data.pivotZoneWidthAtr));
+      if (typeof data.pivotZoneRoomAtr === "number" && Number.isFinite(data.pivotZoneRoomAtr)) pivotZoneRoomAtr = Math.min(3, Math.max(0, data.pivotZoneRoomAtr));
       trendScalpMinHealthyBody = typeof data.trendScalpMinHealthyBody === "number" && Number.isFinite(data.trendScalpMinHealthyBody) ? Math.max(1, data.trendScalpMinHealthyBody) : scalpingMinHealthyBody;
       if (typeof data.trendScalpSlPoints === "number" && Number.isFinite(data.trendScalpSlPoints)) trendScalpSlPoints = Math.max(0, data.trendScalpSlPoints);
       if (typeof data.trendScalpSlHoldSec === "number" && Number.isFinite(data.trendScalpSlHoldSec)) trendScalpSlHoldSec = Math.max(1, Math.round(data.trendScalpSlHoldSec));
@@ -1368,6 +1382,8 @@ function persistState() {
       liveReversalSlHoldSec,
       liveReversalRoomMin,
       liveReversalRoomPts,
+      pivotZoneWidthAtr,
+      pivotZoneRoomAtr,
       trendScalpMinHealthyBody,
       trendScalpSlPoints,
       trendScalpSlHoldSec,
@@ -4336,6 +4352,103 @@ function checkScalpingWatchdog(ltpMap: Record<string, number>) {
   }
 }
 
+// ─── Pivot-zone room veto (continuation strategies) ───
+// Zones = today's floor-pivot levels (computed from the previous trading
+// day's OHLC) widened by pivotZoneWidthAtr × ATR(14). A continuation entry is
+// skipped when its trigger sits inside a zone or has less than
+// pivotZoneRoomAtr × ATR of clear space before the nearest zone edge in the
+// trade direction — i.e. the move would run straight into a
+// support/resistance wall. Needs prev-day candles + ≥14 candles for ATR;
+// without them the gate stays inoperative rather than blind-blocking.
+
+// Cached per trading day so the feed's rolling 700-candle cap can't clip
+// yesterday's opening high/low later in the session.
+let pivotPrevDayCache: { today: string; ohlc: { date: string; high: number; low: number; close: number } } | null = null;
+
+function niftyPrevDayOhlc(
+  candles: { time: string | number; high: number; low: number; close: number }[],
+  today: string
+): { date: string; high: number; low: number; close: number } | null {
+  if (pivotPrevDayCache?.today === today) return pivotPrevDayCache.ohlc;
+  const days = new Map<string, { high: number; low: number; close: number }>();
+  for (const c of candles) {
+    const date = String(c.time).slice(0, 10);
+    if (date >= today) continue;
+    const d = days.get(date);
+    if (!d) days.set(date, { high: c.high, low: c.low, close: c.close });
+    else { d.high = Math.max(d.high, c.high); d.low = Math.min(d.low, c.low); d.close = c.close; }
+  }
+  const dates = [...days.keys()].sort();
+  if (dates.length === 0) return null;
+  const prevDate = dates[dates.length - 1];
+  const ohlc = { date: prevDate, ...days.get(prevDate)! };
+  pivotPrevDayCache = { today, ohlc };
+  return ohlc;
+}
+
+function niftyPivotLevels(prev: { high: number; low: number; close: number }): { name: string; price: number }[] {
+  const { high: H, low: L, close: C } = prev;
+  const pp = (H + L + C) / 3;
+  return [
+    { name: "P", price: pp },
+    { name: "R1", price: 2 * pp - L },
+    { name: "R2", price: pp + (H - L) },
+    { name: "R3", price: H + 2 * (pp - L) },
+    { name: "S1", price: 2 * pp - H },
+    { name: "S2", price: pp - (H - L) },
+    { name: "S3", price: L - 2 * (H - pp) },
+  ];
+}
+
+function niftyAtr14(candles: { high: number; low: number; close: number }[]): number | null {
+  const period = 14;
+  if (candles.length < period) return null;
+  let atr = 0;
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    const pc = i > 0 ? candles[i - 1].close : c.close;
+    const tr = Math.max(c.high - c.low, Math.abs(c.high - pc), Math.abs(c.low - pc));
+    if (i < period) { atr += tr; if (i === period - 1) atr /= period; }
+    else atr = (atr * (period - 1) + tr) / period;
+  }
+  return atr;
+}
+
+// null = clear to enter; string = veto reason for the log line.
+function pivotZoneVetoReason(
+  trigger: number,
+  dir: "CE" | "PE",
+  allCandles: { time: string | number; high: number; low: number; close: number }[],
+  liveCandleTime: string
+): string | null {
+  if (pivotZoneRoomAtr <= 0) return null; // gate disabled
+  const candles = allCandles.filter((c) => c.high > c.low); // drop flat gap-filler candles
+  const prev = niftyPrevDayOhlc(candles, liveCandleTime.slice(0, 10));
+  const atr = niftyAtr14(candles);
+  if (!prev || atr == null || atr <= 0) return null;
+  const width = atr * pivotZoneWidthAtr;
+  const need = atr * pivotZoneRoomAtr;
+  let nearestEdge = dir === "CE" ? Infinity : -Infinity;
+  let nearestName = "";
+  for (const lvl of niftyPivotLevels(prev)) {
+    const lo = lvl.price - width;
+    const hi = lvl.price + width;
+    if (trigger >= lo && trigger <= hi) {
+      return `${lvl.name} zone (${lvl.price.toFixed(1)} ±${width.toFixed(1)}) contains trigger ${trigger.toFixed(1)}`;
+    }
+    if (dir === "CE") {
+      if (lo >= trigger && lo < nearestEdge) { nearestEdge = lo; nearestName = lvl.name; }
+    } else {
+      if (hi <= trigger && hi > nearestEdge) { nearestEdge = hi; nearestName = lvl.name; }
+    }
+  }
+  const room = dir === "CE" ? nearestEdge - trigger : trigger - nearestEdge;
+  if (Number.isFinite(room) && room < need) {
+    return `${nearestName} zone edge only ${room.toFixed(1)} pts ${dir === "CE" ? "above" : "below"} trigger ${trigger.toFixed(1)} (need ≥ ${need.toFixed(1)})`;
+  }
+  return null;
+}
+
 // ─── Trend-Following Scalp Engine ───
 // NIFTY EMA10/EMA30 pullback-continuation: a counter-trend candle arms a break
 // level; when the next candles break it and hold, buy the resumption. All
@@ -4398,22 +4511,46 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
     const setupBody = Math.abs(prevCandle.close - prevCandle.open);
     if (setupBody >= trendScalpMinHealthyBody) {
       if (bullAlign && prevCandle.close < prevCandle.open) {
-        const baseline: Record<string, number> = {};
-        for (const t of watchList) {
-          if (!t.symbol.endsWith("CE")) continue;
-          const p = ltpMap[t.symbol];
-          if (Number.isFinite(p) && p > 0) baseline[t.symbol] = p;
+        const veto = pivotZoneVetoReason(prevCandle.high, "CE", completedCandles, candleTime);
+        if (veto) {
+          trendArmCE = null; // latest pullback owns the level — don't fall back to a stale one
+          const skipLog = `TREND SCALP setup skipped — ${veto}`;
+          console.log(`[trend-scalp] ${skipLog}`);
+          for (const t of watchList) {
+            if (!t.symbol.endsWith("CE")) continue;
+            if (waitingTrades.some((w) => w.symbol === t.symbol)) addLogToWaiting(t.symbol, skipLog);
+            else addLogToActive(t.symbol, skipLog);
+          }
+        } else {
+          const baseline: Record<string, number> = {};
+          for (const t of watchList) {
+            if (!t.symbol.endsWith("CE")) continue;
+            const p = ltpMap[t.symbol];
+            if (Number.isFinite(p) && p > 0) baseline[t.symbol] = p;
+          }
+          trendArmCE = { setupTime: String(prevCandle.time), level: prevCandle.high, baseline };
         }
-        trendArmCE = { setupTime: String(prevCandle.time), level: prevCandle.high, baseline };
       }
       if (bearAlign && prevCandle.close > prevCandle.open) {
-        const baseline: Record<string, number> = {};
-        for (const t of watchList) {
-          if (!t.symbol.endsWith("PE")) continue;
-          const p = ltpMap[t.symbol];
-          if (Number.isFinite(p) && p > 0) baseline[t.symbol] = p;
+        const veto = pivotZoneVetoReason(prevCandle.low, "PE", completedCandles, candleTime);
+        if (veto) {
+          trendArmPE = null; // latest pullback owns the level — don't fall back to a stale one
+          const skipLog = `TREND SCALP setup skipped — ${veto}`;
+          console.log(`[trend-scalp] ${skipLog}`);
+          for (const t of watchList) {
+            if (!t.symbol.endsWith("PE")) continue;
+            if (waitingTrades.some((w) => w.symbol === t.symbol)) addLogToWaiting(t.symbol, skipLog);
+            else addLogToActive(t.symbol, skipLog);
+          }
+        } else {
+          const baseline: Record<string, number> = {};
+          for (const t of watchList) {
+            if (!t.symbol.endsWith("PE")) continue;
+            const p = ltpMap[t.symbol];
+            if (Number.isFinite(p) && p > 0) baseline[t.symbol] = p;
+          }
+          trendArmPE = { setupTime: String(prevCandle.time), level: prevCandle.low, baseline };
         }
-        trendArmPE = { setupTime: String(prevCandle.time), level: prevCandle.low, baseline };
       }
     }
   }
@@ -4612,25 +4749,36 @@ function checkTrendJumpWatchdog(ltpMap: Record<string, number>) {
 
     if (bodiesClean && hasBigBody && (bullRun || bearRun)) {
       const suffix = bullRun ? "CE" : "PE";
-      const baseline: Record<string, number> = {};
-      for (const t of watchList) {
-        if (!t.symbol.endsWith(suffix)) continue;
-        const p = ltpMap[t.symbol];
-        if (Number.isFinite(p) && p > 0) baseline[t.symbol] = p;
-      }
-      const setupTime = String(c3.time);
-      if (bullRun) {
-        jumpArmCE = { setupTime, level: Math.max(c1.high, c2.high, c3.high), baseline };
+      const trigLevel = bullRun ? Math.max(c1.high, c2.high, c3.high) : Math.min(c1.low, c2.low, c3.low);
+      const veto = pivotZoneVetoReason(trigLevel, suffix, completedCandles, candleTime);
+      if (veto) {
+        const skipLog = `TREND JUMP setup skipped — ${veto}`;
+        console.log(`[trend-jump] ${skipLog}`);
+        for (const t of watchList) {
+          if (!t.symbol.endsWith(suffix)) continue;
+          if (waitingTrades.some((w) => w.symbol === t.symbol)) addLogToWaiting(t.symbol, skipLog);
+          else addLogToActive(t.symbol, skipLog);
+        }
       } else {
-        jumpArmPE = { setupTime, level: Math.min(c1.low, c2.low, c3.low), baseline };
-      }
-      const arm = jumpArmCE || jumpArmPE;
-      const armLog = `TREND JUMP armed (${suffix}) — 3 consecutive ${bullRun ? "green above" : "red below"} EMA30 with rising bodies; trigger = break ${bullRun ? "above" : "below"} ${arm!.level.toFixed(1)}`;
-      console.log(`[trend-jump] ${armLog}`);
-      for (const t of watchList) {
-        if (!t.symbol.endsWith(suffix)) continue;
-        if (waitingTrades.some((w) => w.symbol === t.symbol)) addLogToWaiting(t.symbol, armLog);
-        else addLogToActive(t.symbol, armLog);
+        const baseline: Record<string, number> = {};
+        for (const t of watchList) {
+          if (!t.symbol.endsWith(suffix)) continue;
+          const p = ltpMap[t.symbol];
+          if (Number.isFinite(p) && p > 0) baseline[t.symbol] = p;
+        }
+        const setupTime = String(c3.time);
+        if (bullRun) {
+          jumpArmCE = { setupTime, level: trigLevel, baseline };
+        } else {
+          jumpArmPE = { setupTime, level: trigLevel, baseline };
+        }
+        const armLog = `TREND JUMP armed (${suffix}) — 3 consecutive ${bullRun ? "green above" : "red below"} EMA30 with rising bodies; trigger = break ${bullRun ? "above" : "below"} ${trigLevel.toFixed(1)}`;
+        console.log(`[trend-jump] ${armLog}`);
+        for (const t of watchList) {
+          if (!t.symbol.endsWith(suffix)) continue;
+          if (waitingTrades.some((w) => w.symbol === t.symbol)) addLogToWaiting(t.symbol, armLog);
+          else addLogToActive(t.symbol, armLog);
+        }
       }
     }
   }

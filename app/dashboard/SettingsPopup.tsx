@@ -129,6 +129,8 @@ export default function SettingsPopup({ open, onClose }: Props) {
   const liveReversalSlHoldSec = watchdogSettings.liveReversalSlHoldSec;
   const liveReversalRoomMin = watchdogSettings.liveReversalRoomMin;
   const liveReversalRoomPts = watchdogSettings.liveReversalRoomPts;
+  const pivotZoneWidthAtr = watchdogSettings.pivotZoneWidthAtr;
+  const pivotZoneRoomAtr = watchdogSettings.pivotZoneRoomAtr;
   const trendScalpMinHealthyBody = watchdogSettings.trendScalpMinHealthyBody;
   const trendScalpSlPoints = watchdogSettings.trendScalpSlPoints;
   const trendScalpSlHoldSec = watchdogSettings.trendScalpSlHoldSec;
@@ -245,6 +247,8 @@ export default function SettingsPopup({ open, onClose }: Props) {
             liveReversalSlHoldSec: typeof data.liveReversalSlHoldSec === "number" ? data.liveReversalSlHoldSec : 10,
             liveReversalRoomMin: typeof data.liveReversalRoomMin === "number" ? data.liveReversalRoomMin : 30,
             liveReversalRoomPts: typeof data.liveReversalRoomPts === "number" ? data.liveReversalRoomPts : 40,
+            pivotZoneWidthAtr: typeof data.pivotZoneWidthAtr === "number" ? data.pivotZoneWidthAtr : 0.3,
+            pivotZoneRoomAtr: typeof data.pivotZoneRoomAtr === "number" ? data.pivotZoneRoomAtr : 0.4,
             trendScalpMinHealthyBody: typeof data.trendScalpMinHealthyBody === "number" ? data.trendScalpMinHealthyBody : 10,
             trendScalpSlPoints: typeof data.trendScalpSlPoints === "number" ? data.trendScalpSlPoints : 8,
             trendScalpSlHoldSec: typeof data.trendScalpSlHoldSec === "number" ? data.trendScalpSlHoldSec : 10,
@@ -431,6 +435,8 @@ export default function SettingsPopup({ open, onClose }: Props) {
           liveReversalSlHoldSec,
           liveReversalRoomMin,
           liveReversalRoomPts,
+          pivotZoneWidthAtr,
+          pivotZoneRoomAtr,
           trendScalpMinHealthyBody,
           trendScalpSlPoints,
           trendScalpSlHoldSec,
@@ -466,6 +472,8 @@ export default function SettingsPopup({ open, onClose }: Props) {
     liveReversalSlHoldSec,
     liveReversalRoomMin,
     liveReversalRoomPts,
+    pivotZoneWidthAtr,
+    pivotZoneRoomAtr,
     trendScalpMinHealthyBody,
     trendScalpSlPoints,
     trendScalpSlHoldSec,
