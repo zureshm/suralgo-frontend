@@ -76,6 +76,7 @@ export type WaitingTrade = {
   triggerMaxPrice?: number;
   autoTriggerBuyPrice?: number;
   autoTriggerBuyMode?: "on" | "below";
+  scalpDog?: boolean;
 };
 
 // active trade shown in top running-trade card after strategy triggers it
@@ -145,6 +146,7 @@ export type ActiveTrade = {
   reEntryMinTargetTrigger: number;
   reEntryMinTargetTrailing: boolean;
   isReEntryCycle?: boolean;
+  scalpKind?: "reversal" | "trend" | "jumping";
   reEntryExitPrice?: number;
   reEntrySellTime?: string;
   reEntryReason?: string;
@@ -162,11 +164,12 @@ export type ActiveTrade = {
   autoTriggerBuyPrice?: number;
   autoTriggerBuyMode?: "on" | "below";
   autoExecuteExitPrice?: number;
+  scalpDog?: boolean;
 };
 
 export type AiSuggestion = {
   symbol: string;
-  type: "ENTRY_BLOCKED" | "EXIT_SUGGESTED";
+  type: "ENTRY_BLOCKED" | "EXIT_SUGGESTED" | "REGIME_CAUTION";
   marketRegime: string;
   confidence: number;
   reason: string;
@@ -307,7 +310,11 @@ type TradeStoreValue = {
     aiSymbolEnabled?: Record<string, boolean>;
     aiRegime?: Record<string, { regime: string; confidence: number }>;
     niftySignalBinding?: Record<string, string>;
+    scalpingWatchdogArmed?: boolean;
   }) => void;
+
+  // Scalp Dog — master switch armed (watchdog + scalping both ON)
+  scalpingWatchdogArmed: boolean;
 
   // AI Guard
   aiSuggestions: AiSuggestion[];
@@ -395,6 +402,7 @@ export function TradeStoreProvider({
   const [aiGuardActive, setAiGuardActive] = useState(false);
   const [aiSymbolEnabled, setAiSymbolEnabled] = useState<Record<string, boolean>>({});
   const [niftySignalBindings, setNiftySignalBindings] = useState<Record<string, string>>({});
+  const [scalpingWatchdogArmed, setScalpingWatchdogArmed] = useState(false);
   const [aiRegime, setAiRegime] = useState<Record<string, { regime: string; confidence: number }>>({});
 
   // Track whether we've done the initial sync from server
@@ -950,6 +958,7 @@ export function TradeStoreProvider({
     aiSymbolEnabled?: Record<string, boolean>;
     aiRegime?: Record<string, { regime: string; confidence: number }>;
     niftySignalBinding?: Record<string, string>;
+    scalpingWatchdogArmed?: boolean;
   }) => {
     // On first sync (page load/refresh), populate waitingTrades from server.
     // After that, waitingTrades is frontend-owned — only remove trades that
@@ -959,8 +968,15 @@ export function TradeStoreProvider({
       setWaitingTrades((prev) => sameContent(prev, state.waitingTrades) ? prev : state.waitingTrades);
     } else {
       setWaitingTrades((prev) => {
-        const next = prev.filter((w) => !state.activeTrades.some((a) => a.symbol === w.symbol));
-        return next.length === prev.length ? prev : next;
+        const activated = new Set(state.activeTrades.map((a) => a.symbol));
+        const serverBySymbol = new Map(state.waitingTrades.map((t) => [t.symbol, t]));
+        const next = prev
+          .filter((w) => !activated.has(w.symbol))
+          .map((w) => serverBySymbol.get(w.symbol) ?? w);
+        for (const s of state.waitingTrades) {
+          if (!next.some((w) => w.symbol === s.symbol)) next.push(s);
+        }
+        return sameContent(prev, next) ? prev : next;
       });
     }
     // Merge: use server trades as base, but keep frontend-only trades that server
@@ -1017,6 +1033,9 @@ export function TradeStoreProvider({
     if (state.niftySignalBinding) {
       setNiftySignalBindings((prev) => sameContent(prev, state.niftySignalBinding) ? prev : state.niftySignalBinding!);
     }
+    if (typeof state.scalpingWatchdogArmed === "boolean") {
+      setScalpingWatchdogArmed(state.scalpingWatchdogArmed);
+    }
   }, []);
 
   const value = useMemo(
@@ -1057,11 +1076,13 @@ export function TradeStoreProvider({
       aiSymbolEnabled,
       aiRegime,
       niftySignalBindings,
+      scalpingWatchdogArmed,
     }),
     [
       selection, forceBuyEnabled, desktopViewEnabled, waitingTrades, activeTrades, tradeHistory,
       syncFromServer, initializedSymbols, symbolHistoryStatus, aiSuggestions,
       aiGuardActive, aiSymbolEnabled, aiRegime, niftySignalBindings,
+      scalpingWatchdogArmed,
       activateWaitingTrade, addTradeHistoryEntry, addWaitingTradeFromSelection,
       completeActiveTrade, completeCycleWithoutExit, getLastStrategyCandleTime,
       logManualExit, removeTradeAndFreeSymbol, removeWaitingTrade,

@@ -45,6 +45,7 @@ export type AiGuardSettings = {
   useHeikinAshi: boolean;
   provider: string;
   model: string;
+  thinkingLevel: string;
   apiKeys: string[];
 };
 
@@ -73,7 +74,7 @@ export type AiAnalysisResult = {
 
 export type AiSuggestion = {
   symbol: string;
-  type: "ENTRY_BLOCKED" | "EXIT_SUGGESTED";
+  type: "ENTRY_BLOCKED" | "EXIT_SUGGESTED" | "REGIME_CAUTION";
   marketRegime: string;
   confidence: number;
   reason: string;
@@ -90,6 +91,7 @@ const DEFAULT_SETTINGS: AiGuardSettings = {
   candlesCount: 90,
   provider: "local",
   model: "openai/gpt-oss-120b",
+  thinkingLevel: "off",
   recentCandlesCount: 30,
   entryBufferMaxCandles: 1,
   exitBufferCandles: 3,
@@ -225,6 +227,35 @@ const PROVIDERS: Record<string, ProviderConfig> = {
     parseContent: (data) => data?.choices?.[0]?.message?.content || "",
     providerName: "Indos",
   },
+  sarvam: {
+    url: "https://api.sarvam.ai/v2/chat/completions",
+    model: "",
+    headers: (apiKey) => ({ "Content-Type": "application/json", Authorization: `Bearer ${apiKey}`, "api-subscription-key": apiKey }),
+    buildBody: (systemPrompt, userPrompt, maxTokens) => {
+      const m = aiGuardSettings.model || "sarvam-105b";
+      const body: Record<string, unknown> = {
+        model: m,
+        temperature: 0,
+        max_tokens: maxTokens,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      };
+      // Thinking burns output tokens — honor user's thinkingLevel ("off" | "low")
+      if (aiGuardSettings.thinkingLevel === "low") {
+        body.reasoning_effort = "low";
+      } else if (m === "sarvam-105b" || m.startsWith("deepseek")) {
+        body.reasoning_effort = "none";
+      } else if (m === "glm5.3-flash") {
+        body.reasoning_effort = "low"; // can't disable — cheapest allowed
+      }
+      // gemma4: omit — off by default
+      return body;
+    },
+    parseContent: (data) => data?.choices?.[0]?.message?.content || "",
+    providerName: "Sarvam",
+  },
   claude: {
     url: ANTHROPIC_URL,
     model: ANTHROPIC_MODEL,
@@ -350,21 +381,38 @@ Return ONLY valid JSON:
 }`;
 }
 
+function formatShortTime(rawTime?: string): string {
+  if (!rawTime) return "";
+  const match = String(rawTime).match(/(\d{1,2}:\d{2})/);
+  return match ? match[1] : rawTime;
+}
+
+function formatPrice(val: unknown): string {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return "0";
+  // Index/large values (>= 1000) round to whole number to save decimal tokens
+  if (Math.abs(n) >= 1000) {
+    return Math.round(n).toString();
+  }
+  // Option premiums or smaller values (< 1000) keep 1 decimal place (e.g. 307.8)
+  return (Math.round(n * 10) / 10).toString();
+}
+
 export function buildCompactCandles(candles: { time?: string; open: number; high: number; low: number; close: number; volume?: number }[], maxCount: number, considerVolume: boolean = false, useHeikinAshi: boolean = true): string {
   if (!Array.isArray(candles) || candles.length === 0) return "";
   const processedCandles = useHeikinAshi ? convertToHeikinAshi(candles) : candles;
   const slice = processedCandles.slice(-maxCount);
   return slice
     .map((c, i) => {
-      const time = c.time || "";
-      const o = Number(c.open).toFixed(2);
-      const h = Number(c.high).toFixed(2);
-      const l = Number(c.low).toFixed(2);
-      const cl = Number(c.close).toFixed(2);
+      const time = formatShortTime(c.time);
+      const o = formatPrice(c.open);
+      const h = formatPrice(c.high);
+      const l = formatPrice(c.low);
+      const cl = formatPrice(c.close);
       if (considerVolume) {
         // Get volume from original candles (HA transform doesn't carry volume)
         const origIndex = candles.length - slice.length + i;
-        const vol = origIndex >= 0 && origIndex < candles.length ? (candles[origIndex].volume || 0) : 0;
+        const vol = origIndex >= 0 && origIndex < candles.length ? Math.round(Number(candles[origIndex].volume) || 0) : 0;
         return `${time},${o},${h},${l},${cl},${vol}`;
       }
       return `${time},${o},${h},${l},${cl}`;
@@ -579,7 +627,7 @@ export function analyzeMarketRegimeLocal(
   const recentCandlesCount = settings.recentCandlesCount || 30;
 
   if (!Array.isArray(candles) || candles.length === 0) {
-    return { marketRegime: "UNKNOWN", blockEntry: false, suggestExit: false, confidence: 0, reason: "No candle data" };
+    return { marketRegime: "UNKNOWN", blockEntry: true, suggestExit: false, confidence: 0, reason: "No candle data (treated as sideways for protection)" };
   }
 
   const processedCandles = useHA ? convertToHeikinAshi(candles) : candles;
@@ -587,7 +635,7 @@ export function analyzeMarketRegimeLocal(
   const n = slice.length;
 
   if (n === 0) {
-    return { marketRegime: "UNKNOWN", blockEntry: false, suggestExit: false, confidence: 0, reason: "No candle data after slicing" };
+    return { marketRegime: "UNKNOWN", blockEntry: true, suggestExit: false, confidence: 0, reason: "No candle data after slicing (treated as sideways for protection)" };
   }
 
   let high = -Infinity, low = Infinity;
@@ -866,13 +914,13 @@ export function analyzeMarketRegimeLocalV2(
   const recentCandlesCount = settings.recentCandlesCount || 30;
 
   if (!Array.isArray(candles) || candles.length === 0) {
-    return { marketRegime: "UNKNOWN", blockEntry: false, suggestExit: false, confidence: 0, reason: "No candle data" };
+    return { marketRegime: "UNKNOWN", blockEntry: true, suggestExit: false, confidence: 0, reason: "No candle data (treated as sideways for protection)" };
   }
 
   const rawSlice = candles.slice(-candleCount);
   const n = rawSlice.length;
   if (n < 5) {
-    return { marketRegime: "UNKNOWN", blockEntry: false, suggestExit: false, confidence: 0, reason: "Insufficient candle history for V2 engine (min 5 required)" };
+    return { marketRegime: "UNKNOWN", blockEntry: true, suggestExit: false, confidence: 0, reason: "Insufficient candle history for V2 engine (min 5 required, treated as sideways for protection)" };
   }
 
   const closes = rawSlice.map((c) => Number(c.close));
@@ -1127,13 +1175,13 @@ export function analyzeMarketRegimeLocalV3(
   const recentCandlesCount = settings.recentCandlesCount || 30;
 
   if (!Array.isArray(candles) || candles.length === 0) {
-    return { marketRegime: "UNKNOWN", blockEntry: false, suggestExit: false, confidence: 0, reason: "No candle data" };
+    return { marketRegime: "UNKNOWN", blockEntry: true, suggestExit: false, confidence: 0, reason: "No candle data (treated as sideways for protection)" };
   }
 
   const rawSlice = candles.slice(-candleCount);
   const n = rawSlice.length;
   if (n < 10) {
-    return { marketRegime: "UNKNOWN", blockEntry: false, suggestExit: false, confidence: 0, reason: "Insufficient candle history for V3 engine (min 10 required)" };
+    return { marketRegime: "UNKNOWN", blockEntry: true, suggestExit: false, confidence: 0, reason: "Insufficient candle history for V3 engine (min 10 required, treated as sideways for protection)" };
   }
 
   const closes = rawSlice.map((c) => Number(c.close));
@@ -1657,12 +1705,13 @@ export async function analyzeMarketRegime(
     addAiLog(`[ai-guard] ${symbol}: using API key #${keyIndex % (aiGuardSettings.apiKeys?.length || 1)}${useVolume ? " (with volume)" : ""}`);
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 30000);
+    const thinkingOn = aiGuardSettings.thinkingLevel === "low";
+    const timeout = setTimeout(() => controller.abort(), thinkingOn ? 60000 : 30000);
 
     const res = await fetch(config.url, {
       method: "POST",
       headers: config.headers(apiKey),
-      body: JSON.stringify(config.buildBody(systemPrompt, userPrompt, 4096)),
+      body: JSON.stringify(config.buildBody(systemPrompt, userPrompt, thinkingOn ? 8192 : 1024)),
       signal: controller.signal,
     });
 
@@ -1671,7 +1720,7 @@ export async function analyzeMarketRegime(
     if (!res.ok) {
       const errBody = await res.text().catch(() => "");
       addAiErrorLog(`[ai-guard] ${config.providerName} API error: ${res.status} ${res.statusText} (key #${keyIndex % (aiGuardSettings.apiKeys?.length || 1)}) — ${errBody.slice(0, 300)}`);
-      return { marketRegime: "UNKNOWN", blockEntry: false, suggestExit: false, confidence: 0, reason: "AI unavailable" };
+      return { marketRegime: "UNKNOWN", blockEntry: true, suggestExit: false, confidence: 0, reason: "AI unavailable (treated as sideways for protection)" };
     }
 
     const data = await res.json();
@@ -1680,7 +1729,7 @@ export async function analyzeMarketRegime(
       const finishReason = data?.choices?.[0]?.finish_reason || "unknown";
       const usage = data?.usage;
       addAiErrorLog(`[ai-guard] Empty AI response (finish_reason=${finishReason}, completion_tokens=${usage?.completion_tokens || 0}, reasoning_tokens=${usage?.completion_tokens_details?.reasoning_tokens || 0})`);
-      return { marketRegime: "UNKNOWN", blockEntry: false, suggestExit: false, confidence: 0, reason: "AI returned empty response (reasoning budget exhausted)" };
+      return { marketRegime: "UNKNOWN", blockEntry: true, suggestExit: false, confidence: 0, reason: "AI returned empty response (treated as sideways for protection)" };
     }
     // Strip <think>...</think> reasoning tags from GPT-OSS models
     const stripped = content.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
@@ -1688,7 +1737,7 @@ export async function analyzeMarketRegime(
     const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       addAiErrorLog(`[ai-guard] No JSON found in AI response: ${cleaned.slice(0, 120)}`);
-      return { marketRegime: "UNKNOWN", blockEntry: false, suggestExit: false, confidence: 0, reason: "AI returned non-JSON response" };
+      return { marketRegime: "UNKNOWN", blockEntry: true, suggestExit: false, confidence: 0, reason: "AI returned non-JSON response (treated as sideways for protection)" };
     }
     let parsed;
     try {
@@ -1700,12 +1749,17 @@ export async function analyzeMarketRegime(
       parsed = JSON.parse(candidate);
     }
 
+    const regime = parsed.marketRegime || "UNKNOWN";
+    const isUnknown = String(regime).toUpperCase() === "UNKNOWN";
+
     return {
-      marketRegime: parsed.marketRegime || "UNKNOWN",
-      blockEntry: Boolean(parsed.blockEntry),
+      marketRegime: regime,
+      blockEntry: isUnknown ? true : Boolean(parsed.blockEntry),
       suggestExit: Boolean(parsed.suggestExit),
       confidence: Number(parsed.confidence) || 0,
-      reason: parsed.reason || "",
+      reason: isUnknown
+        ? (parsed.reason ? `${parsed.reason} (treated as sideways for protection)` : "AI error (treated as sideways for protection)")
+        : (parsed.reason || ""),
       rangeHigh: parsed.rangeHigh != null ? Number(parsed.rangeHigh) : undefined,
       rangeLow: parsed.rangeLow != null ? Number(parsed.rangeLow) : undefined,
     };
@@ -1715,7 +1769,7 @@ export async function analyzeMarketRegime(
     } else {
       addAiErrorLog("[ai-guard] analyzeMarketRegime error: " + String(e));
     }
-    return { marketRegime: "UNKNOWN", blockEntry: false, suggestExit: false, confidence: 0, reason: "AI unavailable" };
+    return { marketRegime: "UNKNOWN", blockEntry: true, suggestExit: false, confidence: 0, reason: "AI unavailable (treated as sideways for protection)" };
   }
 }
 

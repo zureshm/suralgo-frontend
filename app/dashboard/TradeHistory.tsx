@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { History, Trash2, XCircle, Loader2 } from "lucide-react";
 import styles from "./TradeHistory.module.scss";
+import { isBuyLog, isSellLog, collapseLogs } from "@/lib/trade-log-helpers";
 
 export default function TradeHistory() {
   const router = useRouter();
@@ -141,9 +142,9 @@ export default function TradeHistory() {
                   <div style={{ fontSize: "10px", color: "var(--theme-text-config)", lineHeight: 1.4, padding: "2px 0" }}>
                     {tradesDisplay}
                     {item.config.stopLossNumberEnabled && item.config.stopLossNumber != null ? ` | SL: ${item.config.stopLossNumber}` : ""}
-                    {item.config.targetPointsEnabled && item.config.targetPoints != null ? ` | Target: ${item.config.targetPoints}` : ""}
+                    {item.config.targetPointsEnabled && item.config.targetPoints != null ? ` | Tgt: ${item.config.targetPoints}` : ""}
                     {item.config.trailingAfterTargetEnabled && item.config.trailingAfterTarget != null ? ` | TSL: ${item.config.trailingAfterTarget}` : ""}
-                    {item.config.minToHoldEnabled && item.config.minToHold != null ? ` | Min Target: ${item.config.minToHold}` : ""}
+                    {item.config.minToHoldEnabled && item.config.minToHold != null ? ` | Min Tgt: ${item.config.minToHold}` : ""}
                   </div>
                 )}
 
@@ -153,31 +154,41 @@ export default function TradeHistory() {
                     {item.logs.length === 0 ? (
                       <div className={styles.logLine}>No logs</div>
                     ) : (
-                      item.logs.map((line, i) => (
-                        <div
-                          key={i}
-                          className={styles.logLine}
-                          dangerouslySetInnerHTML={{
-                            __html: line
-                              .replace(
-                                /₹ ?(\d+(?:\.\d+)?)/g,
-                                `<span class="${styles.rsGold}">₹$1</span>`
-                              )
-                              .replace(
-                                /at (\d{2}:\d{2}(?::\d{2})?)/g,
-                                `at <span class="${styles.cyanTime}">$1</span>`
-                              )
-                              .replace(
-                                /(Trade P\/L|Total P\/L): (-?\d+(?:\.\d+)?)/g,
-                                (match: string, label: string, plValue: string) => {
-                                  const isProfit = !plValue.startsWith("-");
-                                  const className = isProfit ? styles.plProfit : styles.plLoss;
-                                  return `<span class="${className}">${label}: ${plValue}</span>`;
-                                }
-                              ),
-                          }}
-                        />
-                      ))
+                      collapseLogs(item.logs).map(({ text: line, count }, i) => {
+                        const isBuy = isBuyLog(line);
+                        const isSell = isSellLog(line);
+                        const lineClass = isBuy
+                          ? `${styles.logLine} ${styles.logBuy}`
+                          : isSell
+                          ? `${styles.logLine} ${styles.logSell}`
+                          : styles.logLine;
+
+                        return (
+                          <div
+                            key={i}
+                            className={lineClass}
+                            dangerouslySetInnerHTML={{
+                              __html: line
+                                .replace(
+                                  /₹ ?(\d+(?:\.\d+)?)/g,
+                                  `<span class="${styles.rsGold}">₹$1</span>`
+                                )
+                                .replace(
+                                  /at (\d{2}:\d{2}(?::\d{2})?)/g,
+                                  `at <span class="${styles.cyanTime}">$1</span>`
+                                )
+                                .replace(
+                                  /(Trade P\/L|Total P\/L): (-?\d+(?:\.\d+)?)/g,
+                                  (match: string, label: string, plValue: string) => {
+                                    const isProfit = !plValue.startsWith("-");
+                                    const className = isProfit ? styles.plProfit : styles.plLoss;
+                                    return `<span class="${className}">${label}: ${plValue}</span>`;
+                                  }
+                                ) + (count > 1 ? ` <span class="${styles.logCount}">×${count}</span>` : ""),
+                            }}
+                          />
+                        );
+                      })
                     )}
                   </div>
                 </details>

@@ -302,6 +302,7 @@
 .bottomMenu {
   position: sticky;
   bottom: -1px;
+  z-index: 50;
   background: var(--theme-bg);
   border-top: 1px solid rgba(255, 255, 255, 0.15);
   display: flex;

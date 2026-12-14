@@ -14,6 +14,7 @@ let sharedAiSettings = {
   useHeikinAshi: true,
   provider: "local",
   model: "openai/gpt-oss-120b",
+  thinkingLevel: "off",
   apiKey: "",
 };
 

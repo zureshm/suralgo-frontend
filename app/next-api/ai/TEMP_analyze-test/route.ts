@@ -150,12 +150,12 @@ export async function POST(request: Request) {
 
     // Call AI provider
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
+    const timeout = setTimeout(() => controller.abort(), settings.thinkingLevel === "low" ? 90000 : 15000);
 
     const res = await fetch(config.url, {
       method: "POST",
       headers: config.headers(effectiveApiKey),
-      body: JSON.stringify(config.buildBody(systemPrompt, userPrompt, 1024)),
+      body: JSON.stringify(config.buildBody(systemPrompt, userPrompt, settings.thinkingLevel === "low" ? 8192 : 1024)),
       signal: controller.signal,
     });
 

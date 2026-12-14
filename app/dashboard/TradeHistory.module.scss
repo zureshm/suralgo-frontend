@@ -89,6 +89,29 @@
   }
 }
 
+.logBuy {
+  text-decoration: underline;
+  text-decoration-color: var(--theme-log-pl-profit-alt, #22c55e);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+.logSell {
+  text-decoration: underline;
+  text-decoration-color: var(--theme-log-pl-loss-alt, #ef4444);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+.logCount {
+  background: #facc15;
+  color: #000;
+  font-weight: bold;
+  border-radius: 3px;
+  padding: 0 5px;
+  margin-left: 6px;
+}
+
 .rsGold {
   color: var(--theme-log-rs-gold);
   font-weight: bold;
