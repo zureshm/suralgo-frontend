@@ -18,6 +18,53 @@ interface ScalpingWatchdogSectionProps {
   isMobile?: boolean;
 }
 
+// Decimal input that keeps a local string while typing — a raw
+// type="number" + `Number(v) || default` field snaps "0" to the default and
+// makes values like 0.2 or 0.4 unreachable by typing.
+function AtrMultiplierField({ value, min, max, fallback, disabled, onChange }: {
+  value: number;
+  min: number;
+  max: number;
+  fallback: number;
+  disabled?: boolean;
+  onChange: (v: number) => void;
+}) {
+  const [local, setLocal] = useState(String(value));
+  const [prev, setPrev] = useState(value);
+  if (value !== prev) {
+    setPrev(value);
+    setLocal(String(value));
+  }
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      value={local}
+      disabled={disabled}
+      onChange={(e) => {
+        const cleaned = e.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1");
+        setLocal(cleaned);
+        const n = parseFloat(cleaned);
+        if (cleaned !== "" && !cleaned.endsWith(".") && Number.isFinite(n)) {
+          onChange(Math.min(max, Math.max(min, n)));
+        }
+      }}
+      onBlur={() => {
+        const n = parseFloat(local);
+        const c = local === "" || !Number.isFinite(n) ? fallback : Math.min(max, Math.max(min, n));
+        setLocal(String(c));
+        onChange(c);
+      }}
+      className="w-12 h-5 px-1 border rounded text-center text-[11px] font-bold focus:outline-none align-middle"
+      style={{
+        background: "var(--theme-popup-field-bg)",
+        color: "var(--theme-popup-text)",
+        borderColor: "var(--theme-popup-field-border)",
+      }}
+    />
+  );
+}
+
 interface SymbolCandleState {
   prevCandle: {
     open: number;
@@ -54,6 +101,7 @@ export default function ScalpingWatchdogSection({
   const liveReversalRoomPts = scalpSettings.liveReversalRoomPts;
   const pivotZoneWidthAtr = scalpSettings.pivotZoneWidthAtr;
   const pivotZoneRoomAtr = scalpSettings.pivotZoneRoomAtr;
+  const scalpMacdFilter = scalpSettings.scalpMacdFilter;
   const trendScalpMinHealthyBody = scalpSettings.trendScalpMinHealthyBody;
   const trendScalpSlPoints = scalpSettings.trendScalpSlPoints;
   const trendScalpSlHoldSec = scalpSettings.trendScalpSlHoldSec;
@@ -77,6 +125,7 @@ export default function ScalpingWatchdogSection({
   const onChangeLiveRoomPts = (val: number) => updateScalpSettings({ liveReversalRoomPts: val });
   const onChangePivotZoneWidthAtr = (val: number) => updateScalpSettings({ pivotZoneWidthAtr: val });
   const onChangePivotZoneRoomAtr = (val: number) => updateScalpSettings({ pivotZoneRoomAtr: val });
+  const onToggleMacdFilter = (val: boolean) => updateScalpSettings({ scalpMacdFilter: val });
   const onChangeTrendMinHealthyBody = (val: number) => updateScalpSettings({ trendScalpMinHealthyBody: val });
   const onChangeTrendSlPoints = (val: number) => updateScalpSettings({ trendScalpSlPoints: val });
   const onChangeTrendSlHoldSec = (val: number) => updateScalpSettings({ trendScalpSlHoldSec: val });
@@ -839,10 +888,10 @@ export default function ScalpingWatchdogSection({
 
           <div className="text-[11px] pt-2 border-t border-white/5 space-y-1" style={{ color: "var(--theme-popup-label)" }}>
             <div>
-              Buys the resumption of an established NIFTY trend after a failed pullback. All logic on real NIFTY candles (EMA10 / EMA30).
+              Buys the resumption of an established NIFTY trend after a failed pullback. All logic on real NIFTY candles (EMA5 / EMA15).
             </div>
             <div>
-              &bull; <span className="font-semibold text-violet-400">Trend Gate:</span> EMA10 above EMA30 &rarr; CE only. EMA10 below EMA30 &rarr; PE only.
+              &bull; <span className="font-semibold text-violet-400">Trend Gate:</span> EMA5 above EMA15 &rarr; CE only. EMA5 below EMA15 &rarr; PE only.
             </div>
             <div>
               &bull; <span className="font-semibold text-violet-400">Setup:</span> When a counter-trend candle (body &ge; {trendScalpMinHealthyBody} pts) closes, its extreme becomes the break level &mdash; the red candle&apos;s high for CE, the green candle&apos;s low for PE.
@@ -861,42 +910,39 @@ export default function ScalpingWatchdogSection({
                   color: "var(--theme-popup-text)",
                   borderColor: "var(--theme-popup-field-border)",
                 }}
-              /> seconds &rarr; BUY. If the candle&apos;s body touches EMA30, the setup is cancelled (wicks may cross).
+              /> seconds &rarr; BUY. If the candle&apos;s body touches EMA15, the setup is cancelled (wicks may cross).
             </div>
             <div>
               &bull; <span className="font-semibold text-violet-400">Pivot-zone veto:</span> setups are skipped when the break level sits inside a pivot zone or has less than{" "}
-              <input
-                type="number"
+              <AtrMultiplierField
+                value={pivotZoneRoomAtr}
                 min={0}
                 max={3}
-                step={0.1}
-                value={pivotZoneRoomAtr}
+                fallback={0.4}
                 disabled={disabled || !scalpingEnabled || !trendScalpEnabled}
-                onChange={(e) => onChangePivotZoneRoomAtr(Math.min(3, Math.max(0, Number(e.target.value) || 0)))}
-                className="w-12 h-5 px-1 border rounded text-center text-[11px] font-bold focus:outline-none align-middle"
-                style={{
-                  background: "var(--theme-popup-field-bg)",
-                  color: "var(--theme-popup-text)",
-                  borderColor: "var(--theme-popup-field-border)",
-                }}
+                onChange={onChangePivotZoneRoomAtr}
               />
               {" "}&times;ATR(14) room to the next zone edge (zones = P/R/S levels &plusmn;{" "}
-              <input
-                type="number"
+              <AtrMultiplierField
+                value={pivotZoneWidthAtr}
                 min={0.05}
                 max={2}
-                step={0.05}
-                value={pivotZoneWidthAtr}
+                fallback={0.3}
                 disabled={disabled || !scalpingEnabled || !trendScalpEnabled}
-                onChange={(e) => onChangePivotZoneWidthAtr(Math.min(2, Math.max(0.05, Number(e.target.value) || 0.3)))}
-                className="w-12 h-5 px-1 border rounded text-center text-[11px] font-bold focus:outline-none align-middle"
-                style={{
-                  background: "var(--theme-popup-field-bg)",
-                  color: "var(--theme-popup-text)",
-                  borderColor: "var(--theme-popup-field-border)",
-                }}
+                onChange={onChangePivotZoneWidthAtr}
               />
               {" "}&times;ATR wide). CE checks resistance above, PE support below; 0 room disables.
+            </div>
+            <div>
+              &bull; <span className="font-semibold text-sky-400">MACD gate:</span>{" "}
+              <input
+                type="checkbox"
+                checked={scalpMacdFilter}
+                disabled={disabled || !scalpingEnabled || !trendScalpEnabled}
+                onChange={(e) => onToggleMacdFilter(e.target.checked)}
+                className="h-3 w-3 accent-sky-500 cursor-pointer align-middle"
+              />{" "}
+              when on, setups need MACD(12,26,9) agreeing with direction — above signal for CE, below signal for PE — and no repeated crossovers in the last 6 candles (tangled = sideways = skip).
             </div>
             <div>
               &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the setup candle&apos;s close. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{trendScalpSlPoints} pts</span> for {trendScalpSlHoldSec} seconds straight.
@@ -908,7 +954,7 @@ export default function ScalpingWatchdogSection({
       {/* ── Strategy: Trend Jumping ── */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-baseline gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-orange-500">
             Trend Jumping
           </span>
           <span className="text-[10px]" style={{ color: "var(--theme-popup-label)" }}>
@@ -916,7 +962,7 @@ export default function ScalpingWatchdogSection({
           </span>
         </div>
         <label className="flex items-center gap-2 cursor-pointer select-none">
-          <span className="text-[10px] font-semibold" style={{ color: trendJumpEnabled ? "#f59e0b" : "var(--theme-popup-label)" }}>
+          <span className="text-[10px] font-semibold" style={{ color: trendJumpEnabled ? "#f97316" : "var(--theme-popup-label)" }}>
             {trendJumpEnabled ? "On" : "Off"}
           </span>
           <button
@@ -926,7 +972,7 @@ export default function ScalpingWatchdogSection({
             className="w-8 h-4 rounded-full p-0.5 transition-colors relative"
             style={{
               background: trendJumpEnabled
-                ? "#f59e0b"
+                ? "#f97316"
                 : "var(--theme-toggle-off, var(--theme-popup-field-border))",
               cursor: disabled || !scalpingEnabled ? "not-allowed" : "pointer",
               opacity: disabled || !scalpingEnabled ? 0.5 : 1,
@@ -944,7 +990,7 @@ export default function ScalpingWatchdogSection({
 
       <div
         className="flex flex-col gap-3 pl-3 border-l-2"
-        style={{ borderColor: "rgba(245,158,11,0.3)" }}
+        style={{ borderColor: "rgba(249,115,22,0.35)" }}
       >
         <div
           className="p-3 rounded-lg border space-y-3"
@@ -1035,48 +1081,45 @@ export default function ScalpingWatchdogSection({
 
           <div className="text-[11px] pt-2 border-t border-white/5 space-y-1" style={{ color: "var(--theme-popup-label)" }}>
             <div>
-              Buys the continuation of a clean 3-candle momentum run on real NIFTY candles (EMA30). Rules shown for CE — mirrored for PE.
+              Buys the continuation of a clean 3-candle momentum run on real NIFTY candles (EMA15). Rules shown for CE — mirrored for PE.
             </div>
             <div>
-              &bull; <span className="font-semibold text-amber-400">Setup (CE):</span> 3 consecutive green candles with strictly rising closes; the last two bodies entirely above EMA30; each candle&apos;s combined wicks &lt; its body; at least one body &ge; {trendJumpMinHealthyBody} pts.
+              &bull; <span className="font-semibold text-orange-500">Setup (CE):</span> 3 consecutive green candles with strictly rising closes; the last two bodies entirely above EMA15; each candle&apos;s combined wicks &lt; its body; at least one body &ge; {trendJumpMinHealthyBody} pts.
             </div>
             <div>
-              &bull; <span className="font-semibold text-amber-400">Trigger:</span> the live candle&apos;s price exceeding the 3-candle high fires BUY CE instantly &mdash; armed only for that one candle. PE mirrors: 3 reds below EMA30 with falling closes, break below the 3-candle low.
+              &bull; <span className="font-semibold text-orange-500">Trigger:</span> the live candle&apos;s price exceeding the 3-candle high fires BUY CE instantly &mdash; armed only for that one candle. PE mirrors: 3 reds below EMA15 with falling closes, break below the 3-candle low.
             </div>
             <div>
-              &bull; <span className="font-semibold text-amber-400">Pivot-zone veto:</span> setups are skipped when the 3-candle extreme sits inside a pivot zone or has less than{" "}
-              <input
-                type="number"
+              &bull; <span className="font-semibold text-orange-500">Pivot-zone veto:</span> setups are skipped when the 3-candle extreme sits inside a pivot zone or has less than{" "}
+              <AtrMultiplierField
+                value={pivotZoneRoomAtr}
                 min={0}
                 max={3}
-                step={0.1}
-                value={pivotZoneRoomAtr}
+                fallback={0.4}
                 disabled={disabled || !scalpingEnabled || !trendJumpEnabled}
-                onChange={(e) => onChangePivotZoneRoomAtr(Math.min(3, Math.max(0, Number(e.target.value) || 0)))}
-                className="w-12 h-5 px-1 border rounded text-center text-[11px] font-bold focus:outline-none align-middle"
-                style={{
-                  background: "var(--theme-popup-field-bg)",
-                  color: "var(--theme-popup-text)",
-                  borderColor: "var(--theme-popup-field-border)",
-                }}
+                onChange={onChangePivotZoneRoomAtr}
               />
               {" "}&times;ATR(14) room to the next zone edge (zones = P/R/S levels &plusmn;{" "}
-              <input
-                type="number"
+              <AtrMultiplierField
+                value={pivotZoneWidthAtr}
                 min={0.05}
                 max={2}
-                step={0.05}
-                value={pivotZoneWidthAtr}
+                fallback={0.3}
                 disabled={disabled || !scalpingEnabled || !trendJumpEnabled}
-                onChange={(e) => onChangePivotZoneWidthAtr(Math.min(2, Math.max(0.05, Number(e.target.value) || 0.3)))}
-                className="w-12 h-5 px-1 border rounded text-center text-[11px] font-bold focus:outline-none align-middle"
-                style={{
-                  background: "var(--theme-popup-field-bg)",
-                  color: "var(--theme-popup-text)",
-                  borderColor: "var(--theme-popup-field-border)",
-                }}
+                onChange={onChangePivotZoneWidthAtr}
               />
               {" "}&times;ATR wide). CE checks resistance above, PE support below; 0 room disables.
+            </div>
+            <div>
+              &bull; <span className="font-semibold text-sky-400">MACD gate:</span>{" "}
+              <input
+                type="checkbox"
+                checked={scalpMacdFilter}
+                disabled={disabled || !scalpingEnabled || !trendJumpEnabled}
+                onChange={(e) => onToggleMacdFilter(e.target.checked)}
+                className="h-3 w-3 accent-sky-500 cursor-pointer align-middle"
+              />{" "}
+              when on, setups need MACD(12,26,9) agreeing with direction — above signal for CE, below signal for PE — and no repeated crossovers in the last 6 candles (tangled = sideways = skip).
             </div>
             <div>
               &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the setup candle&apos;s close. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{trendJumpSlPoints} pts</span> for {trendJumpSlHoldSec} seconds straight.

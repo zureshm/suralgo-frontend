@@ -131,6 +131,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
   const liveReversalRoomPts = watchdogSettings.liveReversalRoomPts;
   const pivotZoneWidthAtr = watchdogSettings.pivotZoneWidthAtr;
   const pivotZoneRoomAtr = watchdogSettings.pivotZoneRoomAtr;
+  const scalpMacdFilter = watchdogSettings.scalpMacdFilter;
   const trendScalpMinHealthyBody = watchdogSettings.trendScalpMinHealthyBody;
   const trendScalpSlPoints = watchdogSettings.trendScalpSlPoints;
   const trendScalpSlHoldSec = watchdogSettings.trendScalpSlHoldSec;
@@ -249,6 +250,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
             liveReversalRoomPts: typeof data.liveReversalRoomPts === "number" ? data.liveReversalRoomPts : 40,
             pivotZoneWidthAtr: typeof data.pivotZoneWidthAtr === "number" ? data.pivotZoneWidthAtr : 0.3,
             pivotZoneRoomAtr: typeof data.pivotZoneRoomAtr === "number" ? data.pivotZoneRoomAtr : 0.4,
+            scalpMacdFilter: typeof data.scalpMacdFilter === "boolean" ? data.scalpMacdFilter : true,
             trendScalpMinHealthyBody: typeof data.trendScalpMinHealthyBody === "number" ? data.trendScalpMinHealthyBody : 10,
             trendScalpSlPoints: typeof data.trendScalpSlPoints === "number" ? data.trendScalpSlPoints : 8,
             trendScalpSlHoldSec: typeof data.trendScalpSlHoldSec === "number" ? data.trendScalpSlHoldSec : 10,
@@ -437,6 +439,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
           liveReversalRoomPts,
           pivotZoneWidthAtr,
           pivotZoneRoomAtr,
+          scalpMacdFilter,
           trendScalpMinHealthyBody,
           trendScalpSlPoints,
           trendScalpSlHoldSec,
@@ -474,6 +477,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
     liveReversalRoomPts,
     pivotZoneWidthAtr,
     pivotZoneRoomAtr,
+    scalpMacdFilter,
     trendScalpMinHealthyBody,
     trendScalpSlPoints,
     trendScalpSlHoldSec,

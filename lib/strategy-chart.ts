@@ -565,7 +565,7 @@ export function calculateSuperTrend(
   return points;
 }
 
-function hexToRgba(hex: string, alpha: number): string {
+export function hexToRgba(hex: string, alpha: number): string {
   const clean = (hex || "").replace("#", "");
   const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
   const num = parseInt(full, 16);
@@ -1187,23 +1187,49 @@ export type PivotSegment = {
   levels: PivotLevels;
 };
 
+export type PivotDayOhlc = { key: number; high: number; low: number; close: number; start: number; end: number };
+
 export function calculateDailyPivots(
-  candles: { time: number; high: number; low: number; close: number }[]
+  candles: { time: number; high: number; low: number; close: number }[],
+  dayCache?: Map<number, PivotDayOhlc>
 ): PivotSegment[] {
-  // Collapse candles into consecutive trading days (input is time-sorted)
-  const days: { key: number; high: number; low: number; close: number; start: number; end: number }[] = [];
-  for (const c of candles) {
-    const t = Number(c.time);
-    if (!Number.isFinite(t)) continue;
-    const key = Math.floor(t / 86400);
-    const last = days[days.length - 1];
-    if (last && last.key === key) {
-      if (c.high > last.high) last.high = c.high;
-      if (c.low < last.low) last.low = c.low;
-      last.close = c.close;
-      last.end = t;
-    } else {
-      days.push({ key, high: c.high, low: c.low, close: c.close, start: t, end: t });
+  // Collapse candles into consecutive trading days (input is time-sorted).
+  // With a cache, day OHLC accumulates across calls — candles the feed later
+  // drops from its rolling window can't silently shift an earlier day's
+  // high/low and move today's levels.
+  let days: PivotDayOhlc[];
+  if (dayCache) {
+    for (const c of candles) {
+      const t = Number(c.time);
+      if (!Number.isFinite(t)) continue;
+      const key = Math.floor(t / 86400);
+      const d = dayCache.get(key);
+      if (!d) {
+        dayCache.set(key, { key, high: c.high, low: c.low, close: c.close, start: t, end: t });
+      } else {
+        if (c.high > d.high) d.high = c.high;
+        if (c.low < d.low) d.low = c.low;
+        d.close = c.close;
+        if (t < d.start) d.start = t;
+        if (t > d.end) d.end = t;
+      }
+    }
+    days = [...dayCache.values()].sort((a, b) => a.key - b.key);
+  } else {
+    days = [];
+    for (const c of candles) {
+      const t = Number(c.time);
+      if (!Number.isFinite(t)) continue;
+      const key = Math.floor(t / 86400);
+      const last = days[days.length - 1];
+      if (last && last.key === key) {
+        if (c.high > last.high) last.high = c.high;
+        if (c.low < last.low) last.low = c.low;
+        last.close = c.close;
+        last.end = t;
+      } else {
+        days.push({ key, high: c.high, low: c.low, close: c.close, start: t, end: t });
+      }
     }
   }
   const segments: PivotSegment[] = [];
@@ -1240,10 +1266,19 @@ export class PivotPointsPrimitive implements ISeriesPrimitive<Time> {
   private _ppColor = "#2962ff";
   private _rColor = "#dc2626";
   private _sColor = "#16a34a";
+  private _zoneAtr: { time: number; value: number }[] = [];
+  private _zoneMult = 0;
   private _paneViews: IPrimitivePaneView[];
 
   constructor() {
     this._paneViews = [new PivotPointsPaneView(this)];
+  }
+
+  // ATR-scaled zones: each level ± mult × ATR(bar). Empty atr or mult ≤ 0 = off.
+  setZones(atr: { time: number; value: number }[], mult: number) {
+    this._zoneAtr = atr;
+    this._zoneMult = mult;
+    this._requestUpdate?.();
   }
 
   setColors(ppColor: string, rColor: string, sColor: string) {
@@ -1288,9 +1323,46 @@ export class PivotPointsPrimitive implements ISeriesPrimitive<Time> {
       { key: "s3", label: "S3", color: this._sColor },
     ];
 
+    const lastIdx = this._segments.length - 1;
+
+    // Semi-transparent zone bands under the lines (Supertrend-style fill).
+    if (this._zoneMult > 0 && this._zoneAtr.length > 0) {
+      let j = 0;
+      for (let i = 0; i <= lastIdx; i++) {
+        const seg = this._segments[i];
+        while (j < this._zoneAtr.length && this._zoneAtr[j].time < seg.startTime) j++;
+        const pts: { x: number; hw: number }[] = [];
+        for (let k = j; k < this._zoneAtr.length && this._zoneAtr[k].time <= seg.endTime; k++) {
+          const x = ts.timeToCoordinate(this._zoneAtr[k].time as Time);
+          if (x !== null) pts.push({ x, hw: this._zoneAtr[k].value * this._zoneMult });
+        }
+        if (pts.length === 0) continue;
+        if (i === lastIdx) pts.push({ x: ts.width(), hw: pts[pts.length - 1].hw });
+        for (const { key, color } of rows) {
+          const level = seg.levels[key];
+          const top: { x: number; y: number }[] = [];
+          const bot: { x: number; y: number }[] = [];
+          for (const p of pts) {
+            const yt = series.priceToCoordinate(level + p.hw);
+            const yb = series.priceToCoordinate(level - p.hw);
+            if (yt === null || yb === null) continue;
+            top.push({ x: p.x, y: yt });
+            bot.push({ x: p.x, y: yb });
+          }
+          if (top.length === 0) continue;
+          ctx.fillStyle = hexToRgba(color, 0.15);
+          ctx.beginPath();
+          ctx.moveTo(top[0].x, top[0].y);
+          for (let k = 1; k < top.length; k++) ctx.lineTo(top[k].x, top[k].y);
+          for (let k = bot.length - 1; k >= 0; k--) ctx.lineTo(bot[k].x, bot[k].y);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+
     ctx.lineWidth = 1;
     ctx.font = "9px sans-serif";
-    const lastIdx = this._segments.length - 1;
     for (let i = 0; i <= lastIdx; i++) {
       const seg = this._segments[i];
       const x1 = ts.timeToCoordinate(seg.startTime as Time);

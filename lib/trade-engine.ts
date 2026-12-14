@@ -49,7 +49,7 @@ let reversalRoomSkipLoggedPE = false;
 
 // ── Trend-following scalp state ──
 // Armed setup = latest counter-trend NIFTY candle's break level; persists
-// until it fires, is vetoed by an EMA30 touch, or the EMA alignment flips.
+// until it fires, is vetoed by an EMA15 touch, or the EMA alignment flips.
 interface TrendArm {
   setupTime: string;
   level: number;
@@ -62,11 +62,11 @@ let trendHoldStartPE: number | null = null;
 let lastTrendSeenCandleTime = "";  // candle rollover marker for arming/resets
 let lastTrendScalpCandleTime = ""; // one trend-scalp fire per candle
 let trendLiveLow = Infinity;       // live candle price extremes — combined with
-let trendLiveHigh = -Infinity;     // candle open they give the body edge for the EMA30 veto
+let trendLiveHigh = -Infinity;     // candle open they give the body edge for the EMA15 veto
 
 // ── Trend-jumping scalp state ──
 // Armed at candle close when the last 3 completed candles form a clean
-// directional run (same direction, monotonic closes, bodies clear of EMA30,
+// directional run (same direction, monotonic closes, bodies clear of EMA15,
 // wicks smaller than bodies). Lives only for the immediately-following
 // candle — fires the moment LTP exceeds the 3-candle extreme.
 let jumpArmCE: TrendArm | null = null;
@@ -671,6 +671,7 @@ export interface WatchdogSettings {
   liveReversalRoomPts?: number;
   pivotZoneWidthAtr?: number;
   pivotZoneRoomAtr?: number;
+  scalpMacdFilter?: boolean;
   trendScalpMinHealthyBody?: number;
   trendScalpSlPoints?: number;
   trendScalpSlHoldSec?: number;
@@ -715,6 +716,7 @@ let liveReversalRoomMin = 30;
 let liveReversalRoomPts = 40;
 let pivotZoneWidthAtr = 0.3;
 let pivotZoneRoomAtr = 0.4;
+let scalpMacdFilterEnabled = true;
 let liveReversalSlHoldSec = 10;
 let trendScalpMinHealthyBody = 10;
 let trendScalpSlPoints = 8;
@@ -762,6 +764,7 @@ export function getWatchdogSettings(): WatchdogSettings {
     liveReversalRoomPts,
     pivotZoneWidthAtr,
     pivotZoneRoomAtr,
+    scalpMacdFilter: scalpMacdFilterEnabled,
     trendScalpMinHealthyBody,
     trendScalpSlPoints,
     trendScalpSlHoldSec,
@@ -836,6 +839,9 @@ export function setWatchdogSettings(settings: Partial<WatchdogSettings>) {
   }
   if (typeof settings.pivotZoneRoomAtr === "number" && Number.isFinite(settings.pivotZoneRoomAtr)) {
     pivotZoneRoomAtr = Math.min(3, Math.max(0, settings.pivotZoneRoomAtr));
+  }
+  if (typeof settings.scalpMacdFilter === "boolean") {
+    scalpMacdFilterEnabled = settings.scalpMacdFilter;
   }
   if (typeof settings.liveReversalSlHoldSec === "number" && Number.isFinite(settings.liveReversalSlHoldSec)) {
     liveReversalSlHoldSec = Math.max(1, Math.round(settings.liveReversalSlHoldSec));
@@ -3493,8 +3499,9 @@ function handleLtpMonitoring(ltpMap: Record<string, number>, marketTime?: string
     const positionKey = `${trade.symbol}-${trade.entryPrice}`;
 
     // ── Scalp SL config — dedicated hold-based stop for scalp positions.
-    // When configured (>0) it replaces the trade's card SL/trailing SL:
-    // LTP must stay at/below the level for the hold window before exiting.
+    // When configured (>0) it runs alongside the trade's card SL/trailing SL
+    // (whichever breaches first exits): LTP must stay at/below the level for
+    // the hold window before exiting.
     const scalpSlPts = trade.scalpKind === "trend" ? trendScalpSlPoints : trade.scalpKind === "jumping" ? trendJumpSlPoints : trade.scalpKind === "reversal" ? liveReversalSlPoints : 0;
     const scalpSlHold = trade.scalpKind === "trend" ? trendScalpSlHoldSec : trade.scalpKind === "jumping" ? trendJumpSlHoldSec : liveReversalSlHoldSec;
     const scalpSlOn = trade.scalpKind !== undefined && scalpSlPts > 0;
@@ -3885,7 +3892,7 @@ function reportScalpDogStatus(ltpMap: Record<string, number>) {
   let reason = "";
   if (!nifty.prevCandle || !nifty.currentCandle) reason = "NIFTY 50 feed not loaded (0 candles)";
   else if (!Number.isFinite(nifty.ltp) || nifty.ltp <= 0) reason = "NIFTY 50 LTP unavailable";
-  else if ((trendScalpEnabled || trendJumpEnabled) && n < TREND_EMA_SLOW) reason = `only ${n} NIFTY candles — EMA30 strategies need ${TREND_EMA_SLOW}`;
+  else if ((trendScalpEnabled || trendJumpEnabled) && n < TREND_EMA_SLOW) reason = `only ${n} NIFTY candles — EMA${TREND_EMA_SLOW} strategies need ${TREND_EMA_SLOW}`;
 
   const strategies = [liveReversalEnabled && "Live Reversal", trendScalpEnabled && "Trend Following", trendJumpEnabled && "Trend Jumping"].filter(Boolean).join(" + ");
   const log = (sym: string, msg: string) => {
@@ -4449,13 +4456,61 @@ function pivotZoneVetoReason(
   return null;
 }
 
+// ─── MACD momentum gate (shared by TREND SCALP + TREND JUMP) ───
+// CE entries need MACD above its signal line — bullish momentum. PE mirrors
+// below. Repeated MACD/signal sign flips inside the lookback = tangled lines
+// = sideways → skip either way.
+// Computed on completed NIFTY candles; insufficient data → inactive (no block).
+const MACD_FAST = 12;
+const MACD_SLOW = 26;
+const MACD_SIGNAL = 9;
+const MACD_TANGLE_LOOKBACK = 6; // candles scanned for line crossovers
+const MACD_TANGLE_MAX_FLIPS = 1; // more flips than this = sideways
+
+function macdVetoReason(dir: "CE" | "PE", completedCandles: { close: number }[]): string | null {
+  const closes = completedCandles.map((c) => c.close);
+  if (closes.length < MACD_SLOW + MACD_SIGNAL) return null;
+  const eFast = calculateEMA(closes, MACD_FAST);
+  const eSlow = calculateEMA(closes, MACD_SLOW);
+  const fastOff = MACD_FAST - 1;
+  const slowOff = MACD_SLOW - 1;
+  const macdVals: number[] = [];
+  for (let i = slowOff; i < closes.length; i++) {
+    macdVals.push(eFast[i - fastOff] - eSlow[i - slowOff]);
+  }
+  const sigOff = MACD_SIGNAL - 1;
+  const sigVals = calculateEMA(macdVals, MACD_SIGNAL);
+  if (sigVals.length === 0) return null;
+  const macdNow = macdVals[macdVals.length - 1];
+  const sigNow = sigVals[sigVals.length - 1];
+  if (!Number.isFinite(macdNow) || !Number.isFinite(sigNow)) return null;
+
+  const ok = dir === "CE" ? macdNow > sigNow : macdNow < sigNow;
+  if (!ok) {
+    return `MACD not ${dir === "CE" ? "bullish" : "bearish"} (macd ${macdNow.toFixed(1)} vs signal ${sigNow.toFixed(1)})`;
+  }
+
+  let flips = 0;
+  const start = Math.max(sigOff + 1, macdVals.length - MACD_TANGLE_LOOKBACK);
+  let prevDiff = macdVals[start - 1] - sigVals[start - 1 - sigOff];
+  for (let j = start; j < macdVals.length; j++) {
+    const diff = macdVals[j] - sigVals[j - sigOff];
+    if ((diff > 0 && prevDiff < 0) || (diff < 0 && prevDiff > 0)) flips++;
+    if (diff !== 0) prevDiff = diff;
+  }
+  if (flips > MACD_TANGLE_MAX_FLIPS) {
+    return `MACD tangled — ${flips} line crossovers in last ${MACD_TANGLE_LOOKBACK} candles (sideways)`;
+  }
+  return null;
+}
+
 // ─── Trend-Following Scalp Engine ───
-// NIFTY EMA10/EMA30 pullback-continuation: a counter-trend candle arms a break
+// NIFTY EMA5/EMA15 pullback-continuation: a counter-trend candle arms a break
 // level; when the next candles break it and hold, buy the resumption. All
 // pattern logic is on real NIFTY candles — the option only confirms via a %
 // move off the premium recorded when the setup candle closed.
-const TREND_EMA_FAST = 10;
-const TREND_EMA_SLOW = 30;
+const TREND_EMA_FAST = 5;
+const TREND_EMA_SLOW = 15;
 const TREND_BREAK_MIN_SEC = 5;
 const TREND_BREAK_MAX_SEC = 45;
 
@@ -4492,7 +4547,7 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
       trendHoldStartCE = null;
       trendHoldStartPE = null;
     }
-    return; // insufficient NIFTY history to warm EMA30
+    return; // insufficient NIFTY history to warm EMA15
   }
   const bullAlign = emaFast > emaSlow;
   const bearAlign = emaFast < emaSlow;
@@ -4511,7 +4566,8 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
     const setupBody = Math.abs(prevCandle.close - prevCandle.open);
     if (setupBody >= trendScalpMinHealthyBody) {
       if (bullAlign && prevCandle.close < prevCandle.open) {
-        const veto = pivotZoneVetoReason(prevCandle.high, "CE", completedCandles, candleTime);
+        const veto = pivotZoneVetoReason(prevCandle.high, "CE", completedCandles, candleTime)
+          || (scalpMacdFilterEnabled ? macdVetoReason("CE", completedCandles) : null);
         if (veto) {
           trendArmCE = null; // latest pullback owns the level — don't fall back to a stale one
           const skipLog = `TREND SCALP setup skipped — ${veto}`;
@@ -4532,7 +4588,8 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
         }
       }
       if (bearAlign && prevCandle.close > prevCandle.open) {
-        const veto = pivotZoneVetoReason(prevCandle.low, "PE", completedCandles, candleTime);
+        const veto = pivotZoneVetoReason(prevCandle.low, "PE", completedCandles, candleTime)
+          || (scalpMacdFilterEnabled ? macdVetoReason("PE", completedCandles) : null);
         if (veto) {
           trendArmPE = null; // latest pullback owns the level — don't fall back to a stale one
           const skipLog = `TREND SCALP setup skipped — ${veto}`;
@@ -4561,12 +4618,12 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
 
   if (lastTrendScalpCandleTime === candleTime) return; // already fired this candle
 
-  // EMA30 veto — relaxed: only the entry candle's BODY reaching the slow mean
-  // cancels (open-to-farthest-tick edge). Wick pokes through EMA30 are allowed.
+  // EMA15 veto — relaxed: only the entry candle's BODY reaching the slow mean
+  // cancels (open-to-farthest-tick edge). Wick pokes through EMA15 are allowed.
   const trendBodyLow = Math.min(currentCandle.open, trendLiveLow);
   const trendBodyHigh = Math.max(currentCandle.open, trendLiveHigh);
   if (trendArmCE && trendBodyLow <= emaSlow) {
-    const cancelLog = `TREND SCALP setup cancelled — live candle body touched EMA30 (${emaSlow.toFixed(1)})`;
+    const cancelLog = `TREND SCALP setup cancelled — live candle body touched EMA${TREND_EMA_SLOW} (${emaSlow.toFixed(1)})`;
     console.log(`[trend-scalp] ${cancelLog}`);
     for (const t of watchList) {
       if (!t.symbol.endsWith("CE")) continue;
@@ -4577,7 +4634,7 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
     trendHoldStartCE = null;
   }
   if (trendArmPE && trendBodyHigh >= emaSlow) {
-    const cancelLog = `TREND SCALP setup cancelled — live candle body touched EMA30 (${emaSlow.toFixed(1)})`;
+    const cancelLog = `TREND SCALP setup cancelled — live candle body touched EMA${TREND_EMA_SLOW} (${emaSlow.toFixed(1)})`;
     console.log(`[trend-scalp] ${cancelLog}`);
     for (const t of watchList) {
       if (!t.symbol.endsWith("PE")) continue;
@@ -4615,7 +4672,7 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
             continue;
           }
 
-          const logMsg = `WATCHDOG TREND SCALPING BUY (CE — NIFTY uptrend EMA10 ${emaFast.toFixed(1)} > EMA30 ${emaSlow.toFixed(1)}; break above ${trendArmCE.level.toFixed(1)} held ${elapsedSec - trendHoldStartCE}s; premium +${(((optLtp / base) - 1) * 100).toFixed(1)}% off ₹${base.toFixed(1)}) at ₹${optLtp.toFixed(2)} at ${currentTime}`;
+          const logMsg = `WATCHDOG TREND SCALPING BUY (CE — NIFTY uptrend EMA${TREND_EMA_FAST} ${emaFast.toFixed(1)} > EMA${TREND_EMA_SLOW} ${emaSlow.toFixed(1)}; break above ${trendArmCE.level.toFixed(1)} held ${elapsedSec - trendHoldStartCE}s; premium +${(((optLtp / base) - 1) * 100).toFixed(1)}% off ₹${base.toFixed(1)}) at ₹${optLtp.toFixed(2)} at ${currentTime}`;
           console.log(`[trend-scalp] Triggering BUY for ${t.symbol} — ${logMsg}`);
           if (waitingTrades.some((w) => w.symbol === t.symbol)) {
             activateWaitingTrade(t.symbol, String(optLtp), logMsg);
@@ -4660,7 +4717,7 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
             continue;
           }
 
-          const logMsg = `WATCHDOG TREND SCALPING BUY (PE — NIFTY downtrend EMA10 ${emaFast.toFixed(1)} < EMA30 ${emaSlow.toFixed(1)}; break below ${trendArmPE.level.toFixed(1)} held ${elapsedSec - trendHoldStartPE}s; premium +${(((optLtp / base) - 1) * 100).toFixed(1)}% off ₹${base.toFixed(1)}) at ₹${optLtp.toFixed(2)} at ${currentTime}`;
+          const logMsg = `WATCHDOG TREND SCALPING BUY (PE — NIFTY downtrend EMA${TREND_EMA_FAST} ${emaFast.toFixed(1)} < EMA${TREND_EMA_SLOW} ${emaSlow.toFixed(1)}; break below ${trendArmPE.level.toFixed(1)} held ${elapsedSec - trendHoldStartPE}s; premium +${(((optLtp / base) - 1) * 100).toFixed(1)}% off ₹${base.toFixed(1)}) at ₹${optLtp.toFixed(2)} at ${currentTime}`;
           console.log(`[trend-scalp] Triggering BUY for ${t.symbol} — ${logMsg}`);
           if (waitingTrades.some((w) => w.symbol === t.symbol)) {
             activateWaitingTrade(t.symbol, String(optLtp), logMsg);
@@ -4682,9 +4739,9 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
 // ─── Trend-Jumping Scalp Engine ───
 // Setup evaluated at each candle close on the last 3 completed NIFTY candles:
 //   CE: all green, closes strictly rising, last two bodies entirely ABOVE
-//       EMA30 (min(open,close) > ema), trigger = break above the 3-candle high
+//       EMA15 (min(open,close) > ema), trigger = break above the 3-candle high
 //   PE: all red, closes strictly falling, last two bodies entirely BELOW
-//       EMA30 (max(open,close) < ema), trigger = break below the 3-candle low
+//       EMA15 (max(open,close) < ema), trigger = break below the 3-candle low
 // Plus per-candle: combined wicks < body, and ≥1 body ≥ trendJumpMinHealthyBody.
 // Armed only for the immediately-following candle; fires mid-candle the
 // moment NIFTY LTP crosses the level — no hold duration required.
@@ -4729,7 +4786,7 @@ function checkTrendJumpWatchdog(ltpMap: Record<string, number>) {
     });
     const hasBigBody = trio.some((c) => Math.abs(c.close - c.open) >= trendJumpMinHealthyBody);
 
-    // EMA30 aligned per candle index — emaArr[k] covers closes[0..k+29]
+    // EMA15 aligned per candle index — emaArr[k] covers closes[0..k+14]
     const closes = completedCandles.map((c) => c.close);
     const emaArr = calculateEMA(closes, TREND_EMA_SLOW);
     const ema2 = emaArr[(n - 2) - (TREND_EMA_SLOW - 1)];
@@ -4750,7 +4807,8 @@ function checkTrendJumpWatchdog(ltpMap: Record<string, number>) {
     if (bodiesClean && hasBigBody && (bullRun || bearRun)) {
       const suffix = bullRun ? "CE" : "PE";
       const trigLevel = bullRun ? Math.max(c1.high, c2.high, c3.high) : Math.min(c1.low, c2.low, c3.low);
-      const veto = pivotZoneVetoReason(trigLevel, suffix, completedCandles, candleTime);
+      const veto = pivotZoneVetoReason(trigLevel, suffix, completedCandles, candleTime)
+        || (scalpMacdFilterEnabled ? macdVetoReason(suffix, completedCandles) : null);
       if (veto) {
         const skipLog = `TREND JUMP setup skipped — ${veto}`;
         console.log(`[trend-jump] ${skipLog}`);
@@ -4772,7 +4830,7 @@ function checkTrendJumpWatchdog(ltpMap: Record<string, number>) {
         } else {
           jumpArmPE = { setupTime, level: trigLevel, baseline };
         }
-        const armLog = `TREND JUMP armed (${suffix}) — 3 consecutive ${bullRun ? "green above" : "red below"} EMA30 with rising bodies; trigger = break ${bullRun ? "above" : "below"} ${trigLevel.toFixed(1)}`;
+        const armLog = `TREND JUMP armed (${suffix}) — 3 consecutive ${bullRun ? "green above" : "red below"} EMA${TREND_EMA_SLOW} with rising bodies; trigger = break ${bullRun ? "above" : "below"} ${trigLevel.toFixed(1)}`;
         console.log(`[trend-jump] ${armLog}`);
         for (const t of watchList) {
           if (!t.symbol.endsWith(suffix)) continue;
@@ -4807,7 +4865,7 @@ function checkTrendJumpWatchdog(ltpMap: Record<string, number>) {
         continue;
       }
 
-      const logMsg = `WATCHDOG JUMPING SCALPING BUY (CE — 3 consecutive green above EMA30; break above ${jumpArmCE.level.toFixed(1)} at ${niftyLtp.toFixed(1)}; premium +${(((optLtp / base) - 1) * 100).toFixed(1)}% off ₹${base.toFixed(1)}) at ₹${optLtp.toFixed(2)} at ${currentTime}`;
+      const logMsg = `WATCHDOG JUMPING SCALPING BUY (CE — 3 consecutive green above EMA${TREND_EMA_SLOW}; break above ${jumpArmCE.level.toFixed(1)} at ${niftyLtp.toFixed(1)}; premium +${(((optLtp / base) - 1) * 100).toFixed(1)}% off ₹${base.toFixed(1)}) at ₹${optLtp.toFixed(2)} at ${currentTime}`;
       console.log(`[trend-jump] Triggering BUY for ${t.symbol} — ${logMsg}`);
       if (waitingTrades.some((w) => w.symbol === t.symbol)) {
         activateWaitingTrade(t.symbol, String(optLtp), logMsg);
@@ -4843,7 +4901,7 @@ function checkTrendJumpWatchdog(ltpMap: Record<string, number>) {
         continue;
       }
 
-      const logMsg = `WATCHDOG JUMPING SCALPING BUY (PE — 3 consecutive red below EMA30; break below ${jumpArmPE.level.toFixed(1)} at ${niftyLtp.toFixed(1)}; premium +${(((optLtp / base) - 1) * 100).toFixed(1)}% off ₹${base.toFixed(1)}) at ₹${optLtp.toFixed(2)} at ${currentTime}`;
+      const logMsg = `WATCHDOG JUMPING SCALPING BUY (PE — 3 consecutive red below EMA${TREND_EMA_SLOW}; break below ${jumpArmPE.level.toFixed(1)} at ${niftyLtp.toFixed(1)}; premium +${(((optLtp / base) - 1) * 100).toFixed(1)}% off ₹${base.toFixed(1)}) at ₹${optLtp.toFixed(2)} at ${currentTime}`;
       console.log(`[trend-jump] Triggering BUY for ${t.symbol} — ${logMsg}`);
       if (waitingTrades.some((w) => w.symbol === t.symbol)) {
         activateWaitingTrade(t.symbol, String(optLtp), logMsg);

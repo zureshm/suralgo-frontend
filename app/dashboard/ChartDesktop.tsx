@@ -11,6 +11,7 @@ import {
   calculateEMA,
   calculateMACD,
   calculateATR,
+  hexToRgba,
   shortMaSeries,
   SHORT_MA_TYPES,
   ShortMaType,
@@ -22,6 +23,7 @@ import {
   calculateSentimentRangeMA,
   SentimentRangeMaPrimitive,
   calculateDailyPivots,
+  PivotDayOhlc,
   PivotPointsPrimitive,
   UTBotLabel,
   UTBotLabelsPrimitive,
@@ -182,6 +184,9 @@ export default function ChartDesktop() {
   const nifty50ChartRef = useRef<HTMLDivElement | null>(null);
   const nifty50ChartInstance = useRef<IChartApi | null>(null);
   const nifty50SeriesInstance = useRef<{ main: ISeriesApi<"Candlestick">; ema1: ISeriesApi<"Line">; ema2: ISeriesApi<"Line">; se1: ISeriesApi<"Line">; se2: ISeriesApi<"Line">; labelPlugin: UTBotLabelsPrimitive; st1Plugin: SuperTrendPrimitive; st2Plugin: SuperTrendPrimitive; srmaPlugin: SentimentRangeMaPrimitive; pivotPlugin: PivotPointsPrimitive; macd: MacdRefs; atr: AtrRefs } | null>(null);
+  // Per-chart day-OHLC accumulation so dropped history can't shift pivot levels.
+  const niftyPivotDays = useRef<Map<number, PivotDayOhlc>>(new Map());
+  const symbolPivotDays = useRef<Record<string, Map<number, PivotDayOhlc>>>({});
   const nifty50Observer = useRef<ResizeObserver | null>(null);
 
   // Indicators state
@@ -581,6 +586,10 @@ export default function ChartDesktop() {
     }
     return 9;
   });
+  const [macdLineColor, setMacdLineColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("nifty_macd_line_color")) || "#2962ff");
+  const [macdSignalColor, setMacdSignalColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("nifty_macd_signal_color")) || "#ff6d00");
+  const [macdHistUpColor, setMacdHistUpColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("nifty_macd_hist_up_color")) || "#26a69a");
+  const [macdHistDownColor, setMacdHistDownColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("nifty_macd_hist_down_color")) || "#ef5350");
 
   const [heikenAshi, setHeikenAshi] = useState(() => {
     if (typeof window !== "undefined") {
@@ -986,6 +995,10 @@ export default function ChartDesktop() {
     }
     return 9;
   });
+  const [sMacdLineColor, setSMacdLineColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("strategy_macd_line_color")) || "#2962ff");
+  const [sMacdSignalColor, setSMacdSignalColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("strategy_macd_signal_color")) || "#ff6d00");
+  const [sMacdHistUpColor, setSMacdHistUpColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("strategy_macd_hist_up_color")) || "#26a69a");
+  const [sMacdHistDownColor, setSMacdHistDownColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("strategy_macd_hist_down_color")) || "#ef5350");
 
   const [pivotEnabled, setPivotEnabled] = useState(() => {
     if (typeof window !== "undefined") {
@@ -1008,6 +1021,16 @@ export default function ChartDesktop() {
   const [sPivotPColor, setSPivotPColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("strategy_pivot_p_color")) || "#2962ff");
   const [sPivotRColor, setSPivotRColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("strategy_pivot_r_color")) || "#dc2626");
   const [sPivotSColor, setSPivotSColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("strategy_pivot_s_color")) || "#16a34a");
+  const [pivotZoneEnabled, setPivotZoneEnabled] = useState(() => typeof window !== "undefined" && localStorage.getItem("nifty_pivot_zone_enabled") === "true");
+  const [pivotZoneMult, setPivotZoneMult] = useState(() => {
+    const saved = typeof window !== "undefined" ? parseFloat(localStorage.getItem("nifty_pivot_zone_mult") ?? "") : NaN;
+    return Number.isFinite(saved) ? saved : 0.3;
+  });
+  const [sPivotZoneEnabled, setSPivotZoneEnabled] = useState(() => typeof window !== "undefined" && localStorage.getItem("strategy_pivot_zone_enabled") === "true");
+  const [sPivotZoneMult, setSPivotZoneMult] = useState(() => {
+    const saved = typeof window !== "undefined" ? parseFloat(localStorage.getItem("strategy_pivot_zone_mult") ?? "") : NaN;
+    return Number.isFinite(saved) ? saved : 0.3;
+  });
 
   const [atrEnabled, setAtrEnabled] = useState(() => {
     if (typeof window !== "undefined") {
@@ -1040,6 +1063,8 @@ export default function ChartDesktop() {
     return 14;
   });
   const [sAtrColor, setSAtrColor] = useState(() => (typeof window !== "undefined" && localStorage.getItem("strategy_atr_color")) || "#ff9800");
+
+
 
   // Save indicator settings
   useEffect(() => {
@@ -1135,6 +1160,8 @@ export default function ChartDesktop() {
     localStorage.setItem("nifty_pivot_p_color", pivotPColor);
     localStorage.setItem("nifty_pivot_r_color", pivotRColor);
     localStorage.setItem("nifty_pivot_s_color", pivotSColor);
+    localStorage.setItem("nifty_pivot_zone_enabled", String(pivotZoneEnabled));
+    localStorage.setItem("nifty_pivot_zone_mult", String(pivotZoneMult));
     localStorage.setItem("nifty_atr_enabled", String(atrEnabled));
     localStorage.setItem("nifty_atr_period", String(atrPeriod));
     localStorage.setItem("nifty_atr_color", atrColor);
@@ -1154,6 +1181,8 @@ export default function ChartDesktop() {
     localStorage.setItem("strategy_pivot_p_color", sPivotPColor);
     localStorage.setItem("strategy_pivot_r_color", sPivotRColor);
     localStorage.setItem("strategy_pivot_s_color", sPivotSColor);
+    localStorage.setItem("strategy_pivot_zone_enabled", String(sPivotZoneEnabled));
+    localStorage.setItem("strategy_pivot_zone_mult", String(sPivotZoneMult));
     localStorage.setItem("strategy_atr_enabled", String(sAtrEnabled));
     localStorage.setItem("strategy_atr_period", String(sAtrPeriod));
     localStorage.setItem("strategy_atr_color", sAtrColor);
@@ -1171,6 +1200,10 @@ export default function ChartDesktop() {
     localStorage.setItem("nifty_macd_fast", String(macdFast));
     localStorage.setItem("nifty_macd_slow", String(macdSlow));
     localStorage.setItem("nifty_macd_signal", String(macdSignal));
+    localStorage.setItem("nifty_macd_line_color", macdLineColor);
+    localStorage.setItem("nifty_macd_signal_color", macdSignalColor);
+    localStorage.setItem("nifty_macd_hist_up_color", macdHistUpColor);
+    localStorage.setItem("nifty_macd_hist_down_color", macdHistDownColor);
 
     localStorage.setItem("nifty_su1_enabled", String(su1Enabled));
     localStorage.setItem("nifty_su1_key", String(su1Key));
@@ -1209,6 +1242,10 @@ export default function ChartDesktop() {
     localStorage.setItem("strategy_macd_fast", String(sMacdFast));
     localStorage.setItem("strategy_macd_slow", String(sMacdSlow));
     localStorage.setItem("strategy_macd_signal", String(sMacdSignal));
+    localStorage.setItem("strategy_macd_line_color", sMacdLineColor);
+    localStorage.setItem("strategy_macd_signal_color", sMacdSignalColor);
+    localStorage.setItem("strategy_macd_hist_up_color", sMacdHistUpColor);
+    localStorage.setItem("strategy_macd_hist_down_color", sMacdHistDownColor);
 
     localStorage.setItem("strategy_su1_enabled", String(sSu1Enabled));
     localStorage.setItem("strategy_su1_key", String(sSu1Key));
@@ -1258,11 +1295,14 @@ export default function ChartDesktop() {
     suTime, suCount,
     srmaEnabled, srmaLength, srmaTrig, srmaAtr, srmaMult, srmaRange, srmaColorStyle, srmaBullColor, srmaBearColor, srmaNeutralColor,
     macdEnabled, macdFast, macdSlow, macdSignal,
+    macdLineColor, macdSignalColor, macdHistUpColor, macdHistDownColor,
     sMacdEnabled, sMacdFast, sMacdSlow, sMacdSignal,
+    sMacdLineColor, sMacdSignalColor, sMacdHistUpColor, sMacdHistDownColor,
     pivotEnabled, pivotPColor, pivotRColor, pivotSColor,
     sPivotEnabled, sPivotPColor, sPivotRColor, sPivotSColor,
     atrEnabled, atrPeriod, atrColor,
     sAtrEnabled, sAtrPeriod, sAtrColor,
+    pivotZoneEnabled, pivotZoneMult, sPivotZoneEnabled, sPivotZoneMult,
     sSu1Enabled, sSu1Key, sSu1Atr, sSu1BuyColor, sSu1SellColor,
     sSu2Enabled, sSu2Key, sSu2Atr, sSu2BuyColor, sSu2SellColor,
     sSuTime, sSuCount,
@@ -1556,7 +1596,8 @@ export default function ChartDesktop() {
       }) : []);
 
       pivotPlugin.setColors(pivotPColor, pivotRColor, pivotSColor);
-      pivotPlugin.setData(pivotEnabled ? calculateDailyPivots(validCandles) : []);
+      pivotPlugin.setData(pivotEnabled ? calculateDailyPivots(validCandles, niftyPivotDays.current) : []);
+      pivotPlugin.setZones(pivotEnabled && pivotZoneEnabled ? calculateATR(validCandles, 14) : [], pivotZoneMult);
 
       se1Line?.setData(seEnabled ? shortMaSeries(displayCandles, se1Period, seTime, seCount, seMaType) : []);
       se2Line?.setData(seEnabled ? shortMaSeries(displayCandles, se2Period, seTime, seCount, seMaType) : []);
@@ -1578,7 +1619,11 @@ export default function ChartDesktop() {
             };
           }
           const m = calculateMACD(displayCandles, macdFast, macdSlow, macdSignal);
-          inst.macd.hist.setData(m.hist);
+          inst.macd.macd.applyOptions({ color: macdLineColor });
+          inst.macd.signal.applyOptions({ color: macdSignalColor });
+          const histUp = hexToRgba(macdHistUpColor, 0.5);
+          const histDown = hexToRgba(macdHistDownColor, 0.5);
+          inst.macd.hist.setData(m.hist.map((h) => ({ ...h, color: h.value >= 0 ? histUp : histDown })));
           inst.macd.macd.setData(m.macd);
           inst.macd.signal.setData(m.signal);
         } else if (inst.macd) {
@@ -1594,7 +1639,8 @@ export default function ChartDesktop() {
             };
           }
           inst.atr.atr.applyOptions({ color: atrColor });
-          inst.atr.atr.setData(calculateATR(displayCandles, atrPeriod));
+          // Real candles, not Heiken Ashi — the pane is the veto's ruler.
+          inst.atr.atr.setData(calculateATR(validCandles, atrPeriod));
         } else if (inst.atr) {
           chart.removePane(inst.atr.pane.paneIndex());
           inst.atr = null;
@@ -1614,9 +1660,11 @@ export default function ChartDesktop() {
       su2Enabled, su2Key, su2Atr, su2BuyColor, su2SellColor,
       suTime, suCount,
       srmaEnabled, srmaLength, srmaTrig, srmaAtr, srmaMult, srmaRange, srmaColorStyle, srmaBullColor, srmaBearColor, srmaNeutralColor,
-      macdEnabled, macdFast, macdSlow, macdSignal, niftyHeikenAshi,
+      macdEnabled, macdFast, macdSlow, macdSignal,
+      macdLineColor, macdSignalColor, macdHistUpColor, macdHistDownColor, niftyHeikenAshi,
       pivotEnabled, pivotPColor, pivotRColor, pivotSColor,
-      atrEnabled, atrPeriod, atrColor]);
+      atrEnabled, atrPeriod, atrColor,
+      pivotZoneEnabled, pivotZoneMult]);
 
   useEffect(() => {
     return () => {
@@ -1682,6 +1730,7 @@ export default function ChartDesktop() {
         chartInstances.current[key]?.remove();
         delete chartInstances.current[key];
         delete seriesInstances.current[key];
+        delete symbolPivotDays.current[key];
       }
     });
 
@@ -1857,7 +1906,8 @@ export default function ChartDesktop() {
         st2Plugin.setData(sSt2Enabled ? calculateSuperTrend(displayCandles, sSt2Period, sSt2Mult) : []);
 
         pivotPlugin.setColors(sPivotPColor, sPivotRColor, sPivotSColor);
-        pivotPlugin.setData(sPivotEnabled ? calculateDailyPivots(validCandles) : []);
+        pivotPlugin.setData(sPivotEnabled ? calculateDailyPivots(validCandles, (symbolPivotDays.current[symbol] ??= new Map())) : []);
+        pivotPlugin.setZones(sPivotEnabled && sPivotZoneEnabled ? calculateATR(validCandles, 14) : [], sPivotZoneMult);
 
         srmaPlugin.setColors(sSrmaBullColor, sSrmaBearColor, sSrmaNeutralColor);
         srmaPlugin.setData(sSrmaEnabled ? calculateSentimentRangeMA(displayCandles, {
@@ -1889,7 +1939,11 @@ export default function ChartDesktop() {
               };
             }
             const m = calculateMACD(displayCandles, sMacdFast, sMacdSlow, sMacdSignal);
-            inst.macd.hist.setData(m.hist);
+            inst.macd.macd.applyOptions({ color: sMacdLineColor });
+            inst.macd.signal.applyOptions({ color: sMacdSignalColor });
+            const histUp = hexToRgba(sMacdHistUpColor, 0.5);
+            const histDown = hexToRgba(sMacdHistDownColor, 0.5);
+            inst.macd.hist.setData(m.hist.map((h) => ({ ...h, color: h.value >= 0 ? histUp : histDown })));
             inst.macd.macd.setData(m.macd);
             inst.macd.signal.setData(m.signal);
           } else if (inst.macd) {
@@ -1905,7 +1959,7 @@ export default function ChartDesktop() {
               };
             }
             inst.atr.atr.applyOptions({ color: sAtrColor });
-            inst.atr.atr.setData(calculateATR(displayCandles, sAtrPeriod));
+            inst.atr.atr.setData(calculateATR(validCandles, sAtrPeriod));
           } else if (inst.atr) {
             chart.removePane(inst.atr.pane.paneIndex());
             inst.atr = null;
@@ -1924,12 +1978,14 @@ export default function ChartDesktop() {
       sSt2Enabled, sSt2Period, sSt2Mult, sSt2UpColor, sSt2DownColor,
       sSeEnabled, sSe1Period, sSe2Period, sSeTime, sSeCount, sSeMaType, sSe1Color, sSe2Color,
       sMacdEnabled, sMacdFast, sMacdSlow, sMacdSignal,
+      sMacdLineColor, sMacdSignalColor, sMacdHistUpColor, sMacdHistDownColor,
       sSu1Enabled, sSu1Key, sSu1Atr, sSu1BuyColor, sSu1SellColor,
       sSu2Enabled, sSu2Key, sSu2Atr, sSu2BuyColor, sSu2SellColor,
       sSuTime, sSuCount,
       sSrmaEnabled, sSrmaLength, sSrmaTrig, sSrmaAtr, sSrmaMult, sSrmaRange, sSrmaColorStyle, sSrmaBullColor, sSrmaBearColor, sSrmaNeutralColor,
       sPivotEnabled, sPivotPColor, sPivotRColor, sPivotSColor,
-      sAtrEnabled, sAtrPeriod, sAtrColor]);
+      sAtrEnabled, sAtrPeriod, sAtrColor,
+      sPivotZoneEnabled, sPivotZoneMult]);
 
 
 
@@ -2222,6 +2278,13 @@ export default function ChartDesktop() {
               <input type="color" value={pivotRColor} onChange={(e) => setPivotRColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="Resistance (R1–R3) color" />
               <input type="color" value={pivotSColor} onChange={(e) => setPivotSColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="Support (S1–S3) color" />
             </label>
+            <label className="flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" checked={pivotZoneEnabled} disabled={!pivotEnabled} onChange={(e) => setPivotZoneEnabled(e.target.checked)} className="h-3.5 w-3.5 accent-blue-500 cursor-pointer" />
+              <span style={{ color: "var(--theme-popup-text)" }} className="text-[10px] font-bold">PIVOT ATR ZONE</span>
+              <span style={{ color: "var(--theme-popup-label)" }} className="text-[10px] font-bold">±</span>
+              <NumericField value={pivotZoneMult} onChange={setPivotZoneMult} allowDecimal className="w-10 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="0.3" />
+              <span style={{ color: "var(--theme-popup-label)" }} className="text-[10px] font-bold">×ATR(14)</span>
+            </label>
           </IndicatorMenu>
           <IndicatorMenu label="MACD" enabledCount={Number(macdEnabled)}>
             <label className="flex items-center gap-1.5 cursor-pointer">
@@ -2239,6 +2302,14 @@ export default function ChartDesktop() {
               <span style={{ color: "var(--theme-popup-text)" }} className="w-11 text-[10px] font-bold">SIG</span>
               <NumericField value={macdSignal} onChange={setMacdSignal} className="w-9 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="9" />
             </label>
+            <label className="flex items-center gap-1.5">
+              <span className="w-3.5" />
+              <span style={{ color: "var(--theme-popup-text)" }} className="w-11 text-[10px] font-bold">COLORS</span>
+              <input type="color" value={macdLineColor} onChange={(e) => setMacdLineColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="MACD line" />
+              <input type="color" value={macdSignalColor} onChange={(e) => setMacdSignalColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="Signal line" />
+              <input type="color" value={macdHistUpColor} onChange={(e) => setMacdHistUpColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="Histogram up" />
+              <input type="color" value={macdHistDownColor} onChange={(e) => setMacdHistDownColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="Histogram down" />
+            </label>
           </IndicatorMenu>
           <IndicatorMenu label="ATR" enabledCount={Number(atrEnabled)}>
             <label className="flex items-center gap-1.5 cursor-pointer">
@@ -2248,6 +2319,7 @@ export default function ChartDesktop() {
               <input type="color" value={atrColor} onChange={(e) => setAtrColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="ATR color" />
             </label>
           </IndicatorMenu>
+
           <div className="flex items-center gap-1.5 ml-auto border-l border-black/10 pl-4">
             <span className="text-[9px] font-bold opacity-50" style={{ color: "var(--theme-popup-text)" }}>HEIKEN ASHI</span>
             <button type="button" onClick={() => setNiftyHeikenAshi(!niftyHeikenAshi)} style={{
@@ -2538,6 +2610,13 @@ export default function ChartDesktop() {
                 <input type="color" value={sPivotRColor} onChange={(e) => setSPivotRColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="Resistance (R1–R3) color" />
                 <input type="color" value={sPivotSColor} onChange={(e) => setSPivotSColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="Support (S1–S3) color" />
               </label>
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" checked={sPivotZoneEnabled} disabled={!sPivotEnabled} onChange={(e) => setSPivotZoneEnabled(e.target.checked)} className="h-3.5 w-3.5 accent-blue-500 cursor-pointer" />
+                <span style={{ color: "var(--theme-popup-text)" }} className="text-[10px] font-bold">PIVOT ATR ZONE</span>
+                <span style={{ color: "var(--theme-popup-label)" }} className="text-[10px] font-bold">±</span>
+                <NumericField value={sPivotZoneMult} onChange={setSPivotZoneMult} allowDecimal className="w-10 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="0.3" />
+                <span style={{ color: "var(--theme-popup-label)" }} className="text-[10px] font-bold">×ATR(14)</span>
+              </label>
             </IndicatorMenu>
             <IndicatorMenu label="MACD" enabledCount={Number(sMacdEnabled)}>
               <label className="flex items-center gap-1.5 cursor-pointer">
@@ -2555,6 +2634,14 @@ export default function ChartDesktop() {
                 <span style={{ color: "var(--theme-popup-text)", fontSize: "10px", fontWeight: "bold" }}>SIG</span>
                 <NumericField value={sMacdSignal} onChange={setSMacdSignal} className="w-9 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="9" />
               </label>
+              <label className="flex items-center gap-1.5">
+                <span className="w-3.5" />
+                <span style={{ color: "var(--theme-popup-text)", fontSize: "10px", fontWeight: "bold" }}>COLORS</span>
+                <input type="color" value={sMacdLineColor} onChange={(e) => setSMacdLineColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="MACD line" />
+                <input type="color" value={sMacdSignalColor} onChange={(e) => setSMacdSignalColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="Signal line" />
+                <input type="color" value={sMacdHistUpColor} onChange={(e) => setSMacdHistUpColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="Histogram up" />
+                <input type="color" value={sMacdHistDownColor} onChange={(e) => setSMacdHistDownColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="Histogram down" />
+              </label>
             </IndicatorMenu>
             <IndicatorMenu label="ATR" enabledCount={Number(sAtrEnabled)}>
               <label className="flex items-center gap-1.5 cursor-pointer">
@@ -2564,6 +2651,7 @@ export default function ChartDesktop() {
                 <input type="color" value={sAtrColor} onChange={(e) => setSAtrColor(e.target.value)} className="w-5 h-5 rounded cursor-pointer border-0 p-0 bg-transparent" title="ATR color" />
               </label>
             </IndicatorMenu>
+
             <div className="flex items-center gap-1.5 ml-auto border-l border-black/10 pl-4">
               <span className="text-[9px] font-bold opacity-50" style={{ color: "var(--theme-popup-text)" }}>HEIKEN ASHI</span>
               <button type="button" onClick={() => setHeikenAshi(!heikenAshi)} style={{
