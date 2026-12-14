@@ -30,6 +30,7 @@ import {
   toChartTime,
   isWithinMarketHours,
   isValidCandle,
+  resampleCandles,
 } from "@/lib/strategy-chart";
 
 interface NumericFieldProps extends Omit<React.ComponentProps<"input">, "value" | "onChange"> {
@@ -116,6 +117,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:2
 const NIFTY50_WS_URL = process.env.NEXT_PUBLIC_NIFTY50_WS_URL || API_BASE_URL.replace(/^http/, "ws") + "/ws/nifty50";
 const NIFTY50_REST_URL = process.env.NEXT_PUBLIC_NIFTY50_REST_URL ||
   NIFTY50_WS_URL.replace(/^ws/, "http").replace(/\/ws\/nifty50$/, "/nifty50-candles");
+const NIFTY50_HISTORY_URL = NIFTY50_REST_URL.replace(/\/nifty50-candles$/, "/nifty50-history");
 
 // Candle palettes — bound (index-signal) symbols render cyan/pink so the
 // FAKE stream is visually distinct from real option candles.
@@ -180,6 +182,7 @@ export default function ChartDesktop() {
 
   // Nifty50 live chart state
   const [nifty50Data, setNifty50Data] = useState<Nifty50CandleData>({ completedCandles: [], currentCandle: null });
+  const [niftyHistory, setNiftyHistory] = useState<CandleData[]>([]);
   const [nifty50Connected, setNifty50Connected] = useState(false);
   const nifty50ChartRef = useRef<HTMLDivElement | null>(null);
   const nifty50ChartInstance = useRef<IChartApi | null>(null);
@@ -603,6 +606,14 @@ export default function ChartDesktop() {
       return localStorage.getItem("nifty_heiken_ashi") === "true";
     }
     return false;
+  });
+
+  const [niftyTf, setNiftyTf] = useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = Number(localStorage.getItem("nifty_timeframe"));
+      return [1, 3, 5, 10, 15].includes(saved) ? saved : 1;
+    }
+    return 1;
   });
 
   const [sEma1Enabled, setSEma1Enabled] = useState(() => {
@@ -1107,6 +1118,7 @@ export default function ChartDesktop() {
 
     localStorage.setItem("strategy_heiken_ashi", String(heikenAshi));
     localStorage.setItem("nifty_heiken_ashi", String(niftyHeikenAshi));
+    localStorage.setItem("nifty_timeframe", String(niftyTf));
 
     localStorage.setItem("strategy_ema1_enabled", String(sEma1Enabled));
     localStorage.setItem("strategy_ema1_period", String(sEma1Period));
@@ -1279,7 +1291,7 @@ export default function ChartDesktop() {
     utbot5Enabled, utbot5Key, utbot5Atr, utbot5BuyColor, utbot5SellColor,
     st1Enabled, st1Period, st1Mult, st1UpColor, st1DownColor,
     st2Enabled, st2Period, st2Mult, st2UpColor, st2DownColor,
-    heikenAshi, niftyHeikenAshi,
+    heikenAshi, niftyHeikenAshi, niftyTf,
     sEma1Enabled, sEma1Period, sEma1Color, sEma2Enabled, sEma2Period, sEma2Color,
     sUtbot1Enabled, sUtbot1Key, sUtbot1Atr, sUtbot1BuyColor, sUtbot1SellColor,
     sUtbot2Enabled, sUtbot2Key, sUtbot2Atr, sUtbot2BuyColor, sUtbot2SellColor,
@@ -1326,6 +1338,15 @@ export default function ChartDesktop() {
     let ws: WebSocket | null = null;
     let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
     let disposed = false;
+
+    // Multi-day back-history (older than the live 700-candle window) — fetched once
+    fetch(NIFTY50_HISTORY_URL)
+      .then((r) => r.json())
+      .then((data) => {
+        if (disposed) return;
+        setNiftyHistory((data.candles || []).filter((c: CandleData) => isValidCandle(c)));
+      })
+      .catch(() => {});
 
     // Load full session history first (Zerodha-style): REST snapshot, then WS patches
     fetch(NIFTY50_REST_URL)
@@ -1403,7 +1424,7 @@ export default function ChartDesktop() {
     const container = nifty50ChartRef.current;
     if (!container) return;
 
-    const allCandles = [...(nifty50Data.completedCandles || [])].filter((c) => c != null);
+    const allCandles = [...niftyHistory, ...(nifty50Data.completedCandles || [])].filter((c) => c != null);
     if (nifty50Data.currentCandle) {
       allCandles.push(nifty50Data.currentCandle);
     }
@@ -1498,9 +1519,10 @@ export default function ChartDesktop() {
     for (const c of mapped) deduped.set(c.time as number, c);
     const validCandles = Array.from(deduped.values())
       .sort((a, b) => (a.time as number) - (b.time as number));
+    const tfCandles = resampleCandles(validCandles, niftyTf);
 
-    if (validCandles.length > 0) {
-      const displayCandles = niftyHeikenAshi ? toHeikenAshi(validCandles) : validCandles;
+    if (tfCandles.length > 0) {
+      const displayCandles = niftyHeikenAshi ? toHeikenAshi(tfCandles) : tfCandles;
       main.setData(displayCandles);
 
       const closePrices = displayCandles.map(c => c.close);
@@ -1536,7 +1558,7 @@ export default function ChartDesktop() {
       ema1Line?.applyOptions({ color: ema1Color });
       ema2Line?.applyOptions({ color: ema2Color });
 
-      const utbotCandles = niftyHeikenAshi ? toHeikenAshi(allCandles) : allCandles;
+      const utbotCandles = displayCandles;
       const utbotLabels: UTBotLabel[] = [];
 
       if (utbot1Enabled) {
@@ -1596,8 +1618,8 @@ export default function ChartDesktop() {
       }) : []);
 
       pivotPlugin.setColors(pivotPColor, pivotRColor, pivotSColor);
-      pivotPlugin.setData(pivotEnabled ? calculateDailyPivots(validCandles, niftyPivotDays.current) : []);
-      pivotPlugin.setZones(pivotEnabled && pivotZoneEnabled ? calculateATR(validCandles, 14) : [], pivotZoneMult);
+      pivotPlugin.setData(pivotEnabled ? calculateDailyPivots(tfCandles, niftyPivotDays.current) : []);
+      pivotPlugin.setZones(pivotEnabled && pivotZoneEnabled ? calculateATR(tfCandles, 14) : [], pivotZoneMult);
 
       se1Line?.setData(seEnabled ? shortMaSeries(displayCandles, se1Period, seTime, seCount, seMaType) : []);
       se2Line?.setData(seEnabled ? shortMaSeries(displayCandles, se2Period, seTime, seCount, seMaType) : []);
@@ -1640,14 +1662,14 @@ export default function ChartDesktop() {
           }
           inst.atr.atr.applyOptions({ color: atrColor });
           // Real candles, not Heiken Ashi — the pane is the veto's ruler.
-          inst.atr.atr.setData(calculateATR(validCandles, atrPeriod));
+          inst.atr.atr.setData(calculateATR(tfCandles, atrPeriod));
         } else if (inst.atr) {
           chart.removePane(inst.atr.pane.paneIndex());
           inst.atr = null;
         }
       }
     }
-  }, [nifty50Data, ema1Enabled, ema1Period, ema1Color, ema2Enabled, ema2Period, ema2Color,
+  }, [nifty50Data, niftyHistory, ema1Enabled, ema1Period, ema1Color, ema2Enabled, ema2Period, ema2Color,
       utbot1Enabled, utbot1Key, utbot1Atr, utbot1BuyColor, utbot1SellColor,
       utbot2Enabled, utbot2Key, utbot2Atr, utbot2BuyColor, utbot2SellColor,
       utbot3Enabled, utbot3Key, utbot3Atr, utbot3BuyColor, utbot3SellColor,
@@ -1661,7 +1683,7 @@ export default function ChartDesktop() {
       suTime, suCount,
       srmaEnabled, srmaLength, srmaTrig, srmaAtr, srmaMult, srmaRange, srmaColorStyle, srmaBullColor, srmaBearColor, srmaNeutralColor,
       macdEnabled, macdFast, macdSlow, macdSignal,
-      macdLineColor, macdSignalColor, macdHistUpColor, macdHistDownColor, niftyHeikenAshi,
+      macdLineColor, macdSignalColor, macdHistUpColor, macdHistDownColor, niftyHeikenAshi, niftyTf,
       pivotEnabled, pivotPColor, pivotRColor, pivotSColor,
       atrEnabled, atrPeriod, atrColor,
       pivotZoneEnabled, pivotZoneMult]);
@@ -2320,7 +2342,26 @@ export default function ChartDesktop() {
             </label>
           </IndicatorMenu>
 
-          <div className="flex items-center gap-1.5 ml-auto border-l border-black/10 pl-4">
+          <div className="flex items-center gap-0.5 ml-auto border-l border-black/10 pl-4">
+            {[1, 3, 5, 10, 15].map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setNiftyTf(m)}
+                className="px-1.5 h-5 rounded text-[9px] font-bold"
+                style={{
+                  background: niftyTf === m ? "var(--theme-popup-border)" : "transparent",
+                  color: niftyTf === m ? "#fff" : "var(--theme-popup-text)",
+                  border: "1px solid var(--theme-popup-field-border)",
+                  opacity: niftyTf === m ? 1 : 0.55,
+                }}
+                title={`${m}-minute candles`}
+              >
+                {m}m
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5 border-l border-black/10 pl-4">
             <span className="text-[9px] font-bold opacity-50" style={{ color: "var(--theme-popup-text)" }}>HEIKEN ASHI</span>
             <button type="button" onClick={() => setNiftyHeikenAshi(!niftyHeikenAshi)} style={{
               width: 32, height: 18, borderRadius: 9,

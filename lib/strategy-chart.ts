@@ -1158,6 +1158,34 @@ export function isValidCandle(candle: { time?: string | number; open?: number | 
  * Handles "HH:MM", "YYYY-MM-DD HH:MM", ISO timestamps, and unix seconds.
  * Dated values are also rejected on weekends.
  */
+// Merge 1-min chart candles into a higher timeframe (3/5/10/15 min), anchored
+// at the 9:15 session open like Kite (9:15/9:20/9:25...). Chart times are IST
+// wall-clock stored as UTC seconds, so t % 86400 gives IST minutes-of-day.
+// The in-progress bucket keeps updating as the live 1-min candle moves.
+export function resampleCandles<T extends { time: UTCTimestamp | number; open: number; high: number; low: number; close: number }>(
+  candles: T[],
+  minutes: number,
+): T[] {
+  if (minutes <= 1) return candles;
+  const SESSION_OPEN_MIN = 9 * 60 + 15;
+  const out: T[] = [];
+  let lastKey = "";
+  for (const c of candles) {
+    const t = c.time as number;
+    const key = `${Math.floor(t / 86400)}|${Math.floor((Math.floor((t % 86400) / 60) - SESSION_OPEN_MIN) / minutes)}`;
+    const last = out[out.length - 1];
+    if (last && key === lastKey) {
+      if (c.high > last.high) last.high = c.high;
+      if (c.low < last.low) last.low = c.low;
+      last.close = c.close;
+    } else {
+      out.push({ ...c });
+      lastKey = key;
+    }
+  }
+  return out;
+}
+
 export function isWithinMarketHours(timeStrOrCandle: string | number | { time?: string | number; open?: number | string; high?: number | string; low?: number | string; close?: number | string }): boolean {
   if (!timeStrOrCandle) return false;
   if (typeof timeStrOrCandle === "object") {
@@ -1328,7 +1356,7 @@ export class PivotPointsPrimitive implements ISeriesPrimitive<Time> {
     // Semi-transparent zone bands under the lines (Supertrend-style fill).
     if (this._zoneMult > 0 && this._zoneAtr.length > 0) {
       let j = 0;
-      for (let i = 0; i <= lastIdx; i++) {
+      for (let i = lastIdx; i <= lastIdx; i++) {
         const seg = this._segments[i];
         while (j < this._zoneAtr.length && this._zoneAtr[j].time < seg.startTime) j++;
         const pts: { x: number; hw: number }[] = [];
@@ -1369,15 +1397,18 @@ export class PivotPointsPrimitive implements ISeriesPrimitive<Time> {
       const x2 = ts.timeToCoordinate(seg.endTime as Time);
       const startX = x1 ?? 0;
       // The current day's lines extend to the pane's right edge so they track
-      // the live session; historical days stop at their last candle.
-      const endX = i === lastIdx ? ts.width() : (x2 ?? ts.width());
-      if (endX <= startX) continue;
+      // the live session; historical days stop at their last candle. If the
+      // end can't be mapped (day fell out of the data window), skip — never
+      // bleed a past day's lines across the current day.
+      const endX = i === lastIdx ? ts.width() : x2;
+      if (endX === null || endX <= startX) continue;
 
       for (const { key, label, color } of rows) {
         const y = series.priceToCoordinate(seg.levels[key]);
         if (y === null) continue;
         ctx.strokeStyle = color;
-        ctx.globalAlpha = key === "pp" ? 0.9 : 0.6;
+        // Past days are context only — draw faint so they don't clutter.
+        ctx.globalAlpha = i === lastIdx ? (key === "pp" ? 0.9 : 0.6) : 0.18;
         ctx.beginPath();
         ctx.moveTo(startX, y);
         ctx.lineTo(endX, y);
