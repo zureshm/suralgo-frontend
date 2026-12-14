@@ -1,4 +1,4 @@
-const CACHE_NAME = "suralgo-v1";
+const CACHE_NAME = "suralgo-v2";
 
 // Assets to pre-cache on install
 const PRECACHE_ASSETS = [
@@ -32,6 +32,9 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.pathname.startsWith("/next-api/") || url.pathname.startsWith("/_next/")) return;
+
+  // Skip cross-origin requests (external APIs) — stale cache must never fake live data
+  if (url.origin !== self.location.origin) return;
 
   event.respondWith(
     fetch(event.request)

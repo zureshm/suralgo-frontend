@@ -30,7 +30,7 @@ export default function ConnectionStatus() {
     const checkConnections = async () => {
       // Check API connection
       try {
-        const apiResponse = await fetch(`${API_URL}/watchlist`);
+        const apiResponse = await fetch(`${API_URL}/watchlist`, { cache: "no-store" });
         setConnections(prev => ({ ...prev, api: apiResponse.ok }));
       } catch {
         setConnections(prev => ({ ...prev, api: false }));
@@ -38,7 +38,7 @@ export default function ConnectionStatus() {
 
       // Check Strategy connection
       try {
-        const strategyResponse = await fetch(`${STRATEGY_URL}/evaluate`);
+        const strategyResponse = await fetch(`${STRATEGY_URL}/evaluate`, { cache: "no-store" });
         setConnections(prev => ({ ...prev, strategy: strategyResponse.ok }));
       } catch {
         setConnections(prev => ({ ...prev, strategy: false }));

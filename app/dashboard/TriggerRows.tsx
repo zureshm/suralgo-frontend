@@ -31,7 +31,7 @@ export function AutoTriggerRow({
     return "120";
   });
   const [isSet, setIsSet] = useState(serverSet);
-  const [mode, setMode] = useState<"on" | "below">(autoTriggerBuyMode === "below" ? "below" : "on");
+  const [mode, setMode] = useState<"on" | "below">(autoTriggerBuyMode === "on" ? "on" : "below");
 
   // Sync if server state changes (e.g. set/reset on another device, or cleared after trigger firing)
   const [prevServer, setPrevServer] = useState({ price: autoTriggerBuyPrice, mode: autoTriggerBuyMode });
@@ -41,7 +41,7 @@ export function AutoTriggerRow({
       setValue(String(autoTriggerBuyPrice));
       setIsSet(true);
       setIsVirgin(false);
-      setMode(autoTriggerBuyMode === "below" ? "below" : "on");
+      setMode(autoTriggerBuyMode === "on" ? "on" : "below");
     } else if (autoTriggerBuyPrice === undefined) {
       setIsSet(false);
     }
@@ -211,6 +211,50 @@ export function AutoTriggerRow({
         </svg>
       </button>
       </div>
+    </div>
+  );
+}
+
+export function LtpRow({
+  symbol,
+  activeLtps,
+  lotSize,
+  lotValue,
+}: {
+  symbol: string;
+  activeLtps?: Record<string, number>;
+  lotSize?: number;
+  lotValue?: number;
+}) {
+  const { watchlist } = useWatchlist();
+  const watchLtp = watchlist.find((item) => item.symbol === symbol)?.ltp;
+  const liveLtp = activeLtps?.[symbol] ?? watchLtp ?? null;
+  return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 22 }}>
+      <span className="text-xs" style={{ color: "var(--theme-text-gray-500)", whiteSpace: "nowrap", fontWeight: 500 }}>LTP :</span>
+      <span style={{
+        fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+        fontSize: 14,
+        fontWeight: 700,
+        letterSpacing: "0.5px",
+      }}>
+        {liveLtp != null && Number.isFinite(liveLtp) ? liveLtp : "—"}
+      </span>
+      {lotSize != null && (
+        <>
+          <span style={{ color: "var(--theme-text-gray-500)", fontWeight: 500 }}>|</span>
+          <span className="text-xs" style={{ color: "var(--theme-text-gray-500)", whiteSpace: "nowrap", fontWeight: 500 }}>Lot :</span>
+          <span style={{
+            fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+            fontSize: 14,
+            fontWeight: 700,
+            letterSpacing: "0.5px",
+          }}>
+            {lotSize}
+            {lotValue != null && ` (${lotValue})`}
+          </span>
+        </>
+      )}
     </div>
   );
 }

@@ -237,6 +237,31 @@ export function calculateMACD(
   return { macd, signal, hist };
 }
 
+// Calculate ATR (Wilder/RMA smoothing, TradingView-style).
+// TR = max(high−low, |high−prevClose|, |low−prevClose|); first ATR = SMA of TR,
+// then ATR = (prevATR × (period−1) + TR) / period.
+export function calculateATR(
+  candles: { time: number; high: number; low: number; close: number }[],
+  period = 14
+): { time: UTCTimestamp; value: number }[] {
+  const out: { time: UTCTimestamp; value: number }[] = [];
+  if (period <= 0 || candles.length < period) return out;
+  let atr = 0;
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    const prevClose = i > 0 ? candles[i - 1].close : c.close;
+    const tr = Math.max(c.high - c.low, Math.abs(c.high - prevClose), Math.abs(c.low - prevClose));
+    if (i < period) {
+      atr += tr;
+      if (i === period - 1) atr /= period;
+    } else {
+      atr = (atr * (period - 1) + tr) / period;
+    }
+    if (i >= period - 1) out.push({ time: c.time as UTCTimestamp, value: atr });
+  }
+  return out;
+}
+
 function calculateWMAValues(prices: number[], period: number): number[] {
   if (period <= 0 || prices.length < period) return [];
   const out: number[] = [];
@@ -540,7 +565,7 @@ export function calculateSuperTrend(
   return points;
 }
 
-function hexToRgba(hex: string, alpha: number): string {
+export function hexToRgba(hex: string, alpha: number): string {
   const clean = (hex || "").replace("#", "");
   const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
   const num = parseInt(full, 16);
@@ -1133,6 +1158,34 @@ export function isValidCandle(candle: { time?: string | number; open?: number | 
  * Handles "HH:MM", "YYYY-MM-DD HH:MM", ISO timestamps, and unix seconds.
  * Dated values are also rejected on weekends.
  */
+// Merge 1-min chart candles into a higher timeframe (3/5/10/15 min), anchored
+// at the 9:15 session open like Kite (9:15/9:20/9:25...). Chart times are IST
+// wall-clock stored as UTC seconds, so t % 86400 gives IST minutes-of-day.
+// The in-progress bucket keeps updating as the live 1-min candle moves.
+export function resampleCandles<T extends { time: UTCTimestamp | number; open: number; high: number; low: number; close: number }>(
+  candles: T[],
+  minutes: number,
+): T[] {
+  if (minutes <= 1) return candles;
+  const SESSION_OPEN_MIN = 9 * 60 + 15;
+  const out: T[] = [];
+  let lastKey = "";
+  for (const c of candles) {
+    const t = c.time as number;
+    const key = `${Math.floor(t / 86400)}|${Math.floor((Math.floor((t % 86400) / 60) - SESSION_OPEN_MIN) / minutes)}`;
+    const last = out[out.length - 1];
+    if (last && key === lastKey) {
+      if (c.high > last.high) last.high = c.high;
+      if (c.low < last.low) last.low = c.low;
+      last.close = c.close;
+    } else {
+      out.push({ ...c });
+      lastKey = key;
+    }
+  }
+  return out;
+}
+
 export function isWithinMarketHours(timeStrOrCandle: string | number | { time?: string | number; open?: number | string; high?: number | string; low?: number | string; close?: number | string }): boolean {
   if (!timeStrOrCandle) return false;
   if (typeof timeStrOrCandle === "object") {
@@ -1140,4 +1193,248 @@ export function isWithinMarketHours(timeStrOrCandle: string | number | { time?: 
   }
   if (typeof timeStrOrCandle === "number" && isNaN(timeStrOrCandle)) return false;
   return true;
+}
+
+// ─── Pivot Points (standard floor pivots — the Zerodha "Pivot Points" indicator) ───
+// Each trading day's 7 levels are computed from the PREVIOUS trading day's
+// OHLC. Day grouping happens in chart-time space: feed candle times are
+// already IST wall-times, so floor(t / 86400) cleanly buckets one trading day.
+export type PivotLevels = {
+  pp: number;
+  r1: number;
+  r2: number;
+  r3: number;
+  s1: number;
+  s2: number;
+  s3: number;
+};
+
+export type PivotSegment = {
+  startTime: number; // first candle time of the day these levels apply to
+  endTime: number;   // last candle time of that day
+  levels: PivotLevels;
+};
+
+export type PivotDayOhlc = { key: number; high: number; low: number; close: number; start: number; end: number };
+
+export function calculateDailyPivots(
+  candles: { time: number; high: number; low: number; close: number }[],
+  dayCache?: Map<number, PivotDayOhlc>
+): PivotSegment[] {
+  // Collapse candles into consecutive trading days (input is time-sorted).
+  // With a cache, day OHLC accumulates across calls — candles the feed later
+  // drops from its rolling window can't silently shift an earlier day's
+  // high/low and move today's levels.
+  let days: PivotDayOhlc[];
+  if (dayCache) {
+    for (const c of candles) {
+      const t = Number(c.time);
+      if (!Number.isFinite(t)) continue;
+      const key = Math.floor(t / 86400);
+      const d = dayCache.get(key);
+      if (!d) {
+        dayCache.set(key, { key, high: c.high, low: c.low, close: c.close, start: t, end: t });
+      } else {
+        if (c.high > d.high) d.high = c.high;
+        if (c.low < d.low) d.low = c.low;
+        d.close = c.close;
+        if (t < d.start) d.start = t;
+        if (t > d.end) d.end = t;
+      }
+    }
+    days = [...dayCache.values()].sort((a, b) => a.key - b.key);
+  } else {
+    days = [];
+    for (const c of candles) {
+      const t = Number(c.time);
+      if (!Number.isFinite(t)) continue;
+      const key = Math.floor(t / 86400);
+      const last = days[days.length - 1];
+      if (last && last.key === key) {
+        if (c.high > last.high) last.high = c.high;
+        if (c.low < last.low) last.low = c.low;
+        last.close = c.close;
+        last.end = t;
+      } else {
+        days.push({ key, high: c.high, low: c.low, close: c.close, start: t, end: t });
+      }
+    }
+  }
+  const segments: PivotSegment[] = [];
+  for (let i = 1; i < days.length; i++) {
+    const H = days[i - 1].high;
+    const L = days[i - 1].low;
+    const C = days[i - 1].close;
+    const pp = (H + L + C) / 3;
+    segments.push({
+      startTime: days[i].start,
+      endTime: days[i].end,
+      levels: {
+        pp,
+        r1: 2 * pp - L,
+        s1: 2 * pp - H,
+        r2: pp + (H - L),
+        s2: pp - (H - L),
+        r3: H + 2 * (pp - L),
+        s3: L - 2 * (H - pp),
+      },
+    });
+  }
+  return segments;
+}
+
+// Horizontal level lines per trading day — one segment per day, labelled only
+// on the latest day (Zerodha draws them across the session; earlier days just
+// get the lines so history stays readable).
+export class PivotPointsPrimitive implements ISeriesPrimitive<Time> {
+  private _timeScale: ITimeScaleApi<Time> | null = null;
+  private _series: ISeriesApi<"Candlestick"> | null = null;
+  private _requestUpdate: (() => void) | null = null;
+  private _segments: PivotSegment[] = [];
+  private _ppColor = "#2962ff";
+  private _rColor = "#dc2626";
+  private _sColor = "#16a34a";
+  private _zoneAtr: { time: number; value: number }[] = [];
+  private _zoneMult = 0;
+  private _paneViews: IPrimitivePaneView[];
+
+  constructor() {
+    this._paneViews = [new PivotPointsPaneView(this)];
+  }
+
+  // ATR-scaled zones: each level ± mult × ATR(bar). Empty atr or mult ≤ 0 = off.
+  setZones(atr: { time: number; value: number }[], mult: number) {
+    this._zoneAtr = atr;
+    this._zoneMult = mult;
+    this._requestUpdate?.();
+  }
+
+  setColors(ppColor: string, rColor: string, sColor: string) {
+    if (ppColor) this._ppColor = ppColor;
+    if (rColor) this._rColor = rColor;
+    if (sColor) this._sColor = sColor;
+    this._requestUpdate?.();
+  }
+
+  attached(param: SeriesAttachedParameter<Time>) {
+    this._timeScale = param.chart.timeScale();
+    this._series = param.series as ISeriesApi<"Candlestick">;
+    this._requestUpdate = param.requestUpdate;
+  }
+
+  detached() {
+    this._timeScale = null;
+    this._series = null;
+  }
+
+  setData(segments: PivotSegment[]) {
+    this._segments = segments;
+    this._requestUpdate?.();
+  }
+
+  paneViews() {
+    return this._paneViews;
+  }
+
+  drawOverlay(ctx: CanvasRenderingContext2D) {
+    const ts = this._timeScale;
+    const series = this._series;
+    if (!ts || !series || this._segments.length === 0) return;
+
+    const rows: { key: keyof PivotLevels; label: string; color: string }[] = [
+      { key: "r3", label: "R3", color: this._rColor },
+      { key: "r2", label: "R2", color: this._rColor },
+      { key: "r1", label: "R1", color: this._rColor },
+      { key: "pp", label: "P", color: this._ppColor },
+      { key: "s1", label: "S1", color: this._sColor },
+      { key: "s2", label: "S2", color: this._sColor },
+      { key: "s3", label: "S3", color: this._sColor },
+    ];
+
+    const lastIdx = this._segments.length - 1;
+
+    // Semi-transparent zone bands under the lines (Supertrend-style fill).
+    if (this._zoneMult > 0 && this._zoneAtr.length > 0) {
+      let j = 0;
+      for (let i = lastIdx; i <= lastIdx; i++) {
+        const seg = this._segments[i];
+        while (j < this._zoneAtr.length && this._zoneAtr[j].time < seg.startTime) j++;
+        const pts: { x: number; hw: number }[] = [];
+        for (let k = j; k < this._zoneAtr.length && this._zoneAtr[k].time <= seg.endTime; k++) {
+          const x = ts.timeToCoordinate(this._zoneAtr[k].time as Time);
+          if (x !== null) pts.push({ x, hw: this._zoneAtr[k].value * this._zoneMult });
+        }
+        if (pts.length === 0) continue;
+        if (i === lastIdx) pts.push({ x: ts.width(), hw: pts[pts.length - 1].hw });
+        for (const { key, color } of rows) {
+          const level = seg.levels[key];
+          const top: { x: number; y: number }[] = [];
+          const bot: { x: number; y: number }[] = [];
+          for (const p of pts) {
+            const yt = series.priceToCoordinate(level + p.hw);
+            const yb = series.priceToCoordinate(level - p.hw);
+            if (yt === null || yb === null) continue;
+            top.push({ x: p.x, y: yt });
+            bot.push({ x: p.x, y: yb });
+          }
+          if (top.length === 0) continue;
+          ctx.fillStyle = hexToRgba(color, 0.15);
+          ctx.beginPath();
+          ctx.moveTo(top[0].x, top[0].y);
+          for (let k = 1; k < top.length; k++) ctx.lineTo(top[k].x, top[k].y);
+          for (let k = bot.length - 1; k >= 0; k--) ctx.lineTo(bot[k].x, bot[k].y);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+
+    ctx.lineWidth = 1;
+    ctx.font = "9px sans-serif";
+    for (let i = 0; i <= lastIdx; i++) {
+      const seg = this._segments[i];
+      const x1 = ts.timeToCoordinate(seg.startTime as Time);
+      const x2 = ts.timeToCoordinate(seg.endTime as Time);
+      const startX = x1 ?? 0;
+      // The current day's lines extend to the pane's right edge so they track
+      // the live session; historical days stop at their last candle. If the
+      // end can't be mapped (day fell out of the data window), skip — never
+      // bleed a past day's lines across the current day.
+      const endX = i === lastIdx ? ts.width() : x2;
+      if (endX === null || endX <= startX) continue;
+
+      for (const { key, label, color } of rows) {
+        const y = series.priceToCoordinate(seg.levels[key]);
+        if (y === null) continue;
+        ctx.strokeStyle = color;
+        // Past days are context only — draw faint so they don't clutter.
+        ctx.globalAlpha = i === lastIdx ? (key === "pp" ? 0.9 : 0.6) : 0.18;
+        ctx.beginPath();
+        ctx.moveTo(startX, y);
+        ctx.lineTo(endX, y);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        if (i === lastIdx) {
+          const text = `${label} ${seg.levels[key].toFixed(1)}`;
+          ctx.fillStyle = color;
+          ctx.fillText(text, Math.max(startX + 2, endX - ctx.measureText(text).width - 4), y - 2);
+        }
+      }
+    }
+  }
+}
+
+class PivotPointsPaneView implements IPrimitivePaneView {
+  constructor(private _source: PivotPointsPrimitive) {}
+
+  renderer(): IPrimitivePaneRenderer {
+    const source = this._source;
+    return {
+      draw(target) {
+        target.useMediaCoordinateSpace(({ context: ctx }) => {
+          source.drawOverlay(ctx);
+        });
+      },
+    };
+  }
 }

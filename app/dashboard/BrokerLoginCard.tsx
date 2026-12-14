@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import { UserCircle, Loader2, HelpCircle } from "lucide-react";
+import { UserCircle, Loader2, HelpCircle, ArrowLeftRight } from "lucide-react";
 
 // ── Broker types & configuration ───────────────────────────────────────────
 
@@ -20,17 +21,27 @@ const FLATTRADE_API =
 const ZERODHA_API =
   process.env.NEXT_PUBLIC_ZERODHA_EXECUTION_URL || process.env.NEXT_PUBLIC_ZERODA_EXECUTION_URL || "http://localhost:5002";
 
-const BROKER_CONFIG: Record<BrokerType, { name: string; apiUrl: string }> = {
-  angelone: { name: "Angel One", apiUrl: ANGELONE_API },
-  flattrade: { name: "Flattrade", apiUrl: FLATTRADE_API },
-  zerodha: { name: "Zerodha", apiUrl: ZERODHA_API },
+const BROKER_CONFIG: Record<BrokerType, { name: string; apiUrl: string; logo: string }> = {
+  angelone: { name: "Angel One", apiUrl: ANGELONE_API, logo: "/angel_one_logo.png" },
+  flattrade: { name: "Flattrade", apiUrl: FLATTRADE_API, logo: "/flattrade_logo.png" },
+  zerodha: { name: "Zerodha", apiUrl: ZERODHA_API, logo: "/zeroda_icon.png" },
 };
 
-interface AccountInfo {
-  broker: BrokerType;
-  brokerName: string;
+const TRADE_BROKER_ORDER: BrokerType[] = ["zerodha", "flattrade", "angelone"];
+
+interface SessionInfo {
   clientId: string;
   funds: Record<string, number>;
+}
+
+// Reverse-map an execution URL back to a broker
+function brokerFromUrl(url: string | null | undefined): BrokerType | null {
+  if (!url) return null;
+  const norm = url.replace(/\/+$/, "");
+  for (const [broker, cfg] of Object.entries(BROKER_CONFIG)) {
+    if (cfg.apiUrl.replace(/\/+$/, "") === norm) return broker as BrokerType;
+  }
+  return null;
 }
 
 // ── Fund row display configs per broker ────────────────────────────────────
@@ -71,6 +82,13 @@ const ZERODHA_FUND_ROWS = [
   { key: "m2mUnrealized", label: "M2M Unrealized", color: "text-orange-600", tip: "Unrealized MTM profit or loss on active open positions." },
 ];
 
+// Funds key that reads as "available margin" per broker
+const AVAILABLE_MARGIN_KEY: Record<BrokerType, string> = {
+  flattrade: "availableMargin",
+  zerodha: "liveBalance",
+  angelone: "availableCash",
+};
+
 const FUND_ROWS_MAP: Record<BrokerType, typeof ANGELONE_FUND_ROWS> = {
   angelone: ANGELONE_FUND_ROWS,
   flattrade: FLATTRADE_FUND_ROWS,
@@ -81,11 +99,28 @@ const FUND_ROWS_MAP: Record<BrokerType, typeof ANGELONE_FUND_ROWS> = {
 
 export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean }) {
   const [selectedBroker, setSelectedBroker] = useState<BrokerType>("flattrade");
-  const [connected, setConnected] = useState(false);
+  // Set when the auth-redirect URL names a broker — beats the async
+  // session-init selection below.
+  const brokerPickedFromUrl = useRef(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [accountInfo, setAccountInfo] = useState<AccountInfo | null>(null);
   const [openTooltip, setOpenTooltip] = useState<string | null>(null);
+
+  // All live broker sessions (each execution server holds its own login)
+  const [sessions, setSessions] = useState<Partial<Record<BrokerType, SessionInfo>>>({});
+
+  // Which broker currently routes orders (from /next-api/broker/active)
+  const [activeBroker, setActiveBroker] = useState<BrokerType | null>(null);
+
+  // Desktop account page header slot for the broker selector
+  const [selectSlot, setSelectSlot] = useState<HTMLElement | null>(null);
+  const [tradeSlot, setTradeSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (desktop) {
+      setSelectSlot(document.getElementById("broker-select-slot"));
+      setTradeSlot(document.getElementById("trade-broker-slot"));
+    }
+  }, [desktop]);
 
   // Angel One fields
   const [aoApiKey, setAoApiKey] = useState("");
@@ -103,6 +138,8 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
   const [zdApiSecret, setZdApiSecret] = useState("");
   const [zdRequestToken, setZdRequestToken] = useState("");
 
+  const selectedSession = sessions[selectedBroker] || null;
+
   // ── Fetch funds for a given broker ──
   const fetchFunds = useCallback((broker: BrokerType) => {
     const apiUrl = BROKER_CONFIG[broker].apiUrl;
@@ -114,15 +151,25 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
           for (const [k, v] of Object.entries(funds)) {
             if (typeof v === "number") fundData[k] = v;
           }
-          setAccountInfo((prev) =>
-            prev ? { ...prev, funds: fundData } : prev
+          setSessions((prev) =>
+            prev[broker]
+              ? { ...prev, [broker]: { ...prev[broker]!, funds: fundData } }
+              : prev
           );
         }
       })
       .catch(() => {});
   }, []);
 
-  // Check session status on mount (check both brokers)
+  // Refresh which broker routes orders
+  const refreshActiveBroker = useCallback(() => {
+    fetch("/next-api/broker/active")
+      .then((r) => r.json())
+      .then((data) => setActiveBroker(brokerFromUrl(data.url)))
+      .catch(() => {});
+  }, []);
+
+  // Check session status on mount (check ALL brokers) + active trade broker
   useEffect(() => {
     const checkBroker = async (broker: BrokerType) => {
       try {
@@ -130,7 +177,9 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
           `${BROKER_CONFIG[broker].apiUrl}/auth/status`
         );
         const data = await res.json();
-        if (data.isLoggedIn) return { broker, data };
+        if (data.isLoggedIn) {
+          return { broker, clientId: data.clientCode || data.userId || "" };
+        }
       } catch {
         // server not reachable
       }
@@ -139,54 +188,65 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
 
     Promise.all([checkBroker("angelone"), checkBroker("flattrade"), checkBroker("zerodha")]).then(
       (results) => {
-        const active = results.find((r) => r !== null);
-        if (active) {
-          const { broker, data } = active;
-          setSelectedBroker(broker);
-          setConnected(true);
-          setAccountInfo({
-            broker,
-            brokerName: BROKER_CONFIG[broker].name,
-            clientId: data.clientCode || data.userId || "",
-            funds: {},
+        const found: Partial<Record<BrokerType, SessionInfo>> = {};
+        for (const r of results) {
+          if (r) found[r.broker] = { clientId: r.clientId, funds: {} };
+        }
+        setSessions(found);
+
+        // Show the active trade broker's panel if it has a session, else first found
+        fetch("/next-api/broker/active")
+          .then((r) => r.json())
+          .then((data) => {
+            const active = brokerFromUrl(data.url);
+            setActiveBroker(active);
+            if (brokerPickedFromUrl.current) return;
+            if (active && found[active]) {
+              setSelectedBroker(active);
+            } else {
+              const first = Object.keys(found)[0] as BrokerType | undefined;
+              if (first) setSelectedBroker(first);
+            }
+          })
+          .catch(() => {
+            if (brokerPickedFromUrl.current) return;
+            const first = Object.keys(found)[0] as BrokerType | undefined;
+            if (first) setSelectedBroker(first);
           });
-          fetchFunds(broker);
+
+        for (const r of results) {
+          if (r) fetchFunds(r.broker);
         }
       }
     );
   }, [fetchFunds]);
 
-  // Auto-refresh funds every 30s while connected
+  // Auto-refresh funds every 30s for the broker being viewed
   useEffect(() => {
-    if (!connected || !accountInfo) return;
+    if (!selectedSession) return;
     const interval = setInterval(
-      () => fetchFunds(accountInfo.broker),
+      () => fetchFunds(selectedBroker),
       30000
     );
     return () => clearInterval(interval);
-  }, [connected, accountInfo, fetchFunds]);
+  }, [selectedBroker, selectedSession, fetchFunds]);
 
   // Auto-populate credentials from URL params + localStorage (Flattrade / Zerodha callback)
   const searchParams = useSearchParams();
   useEffect(() => {
     const code = searchParams.get("code");
-    const requestToken = searchParams.get("request_token") || searchParams.get("requestToken");
+    // Kite may append ?request_token to a redirect URL that already has a
+    // query (?account?request_token=…) — fall back to a raw-search regex.
+    const raw = typeof window !== "undefined" ? window.location.search : "";
+    const requestToken =
+      searchParams.get("request_token") ||
+      searchParams.get("requestToken") ||
+      raw.match(/[?&]request_?[Tt]oken=([^&?]+)/)?.[1] ||
+      null;
     const brokerParam = searchParams.get("broker");
 
-    if (code) {
-      setFtRequestCode(code);
-      setSelectedBroker("flattrade");
-
-      // Restore API key and secret from localStorage
-      const savedKey = localStorage.getItem("ft_pending_apiKey");
-      const savedSecret = localStorage.getItem("ft_pending_apiSecret");
-      if (savedKey) setFtApiKey(savedKey);
-      if (savedSecret) setFtApiSecret(savedSecret);
-
-      // Clean up
-      localStorage.removeItem("ft_pending_apiKey");
-      localStorage.removeItem("ft_pending_apiSecret");
-    } else if (requestToken || brokerParam === "zerodha") {
+    if (brokerParam === "zerodha" || requestToken) {
+      brokerPickedFromUrl.current = true;
       if (requestToken) setZdRequestToken(requestToken);
       setSelectedBroker("zerodha");
 
@@ -199,6 +259,20 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
       // Clean up
       localStorage.removeItem("zd_pending_apiKey");
       localStorage.removeItem("zd_pending_apiSecret");
+    } else if (brokerParam === "flattrade" || code) {
+      brokerPickedFromUrl.current = true;
+      if (code) setFtRequestCode(code);
+      setSelectedBroker("flattrade");
+
+      // Restore API key and secret from localStorage
+      const savedKey = localStorage.getItem("ft_pending_apiKey");
+      const savedSecret = localStorage.getItem("ft_pending_apiSecret");
+      if (savedKey) setFtApiKey(savedKey);
+      if (savedSecret) setFtApiSecret(savedSecret);
+
+      // Clean up
+      localStorage.removeItem("ft_pending_apiKey");
+      localStorage.removeItem("ft_pending_apiSecret");
     }
   }, [searchParams]);
 
@@ -276,20 +350,18 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
           ? data.clientCode || aoClientCode.trim()
           : data.userId || "";
 
-      setAccountInfo({
-        broker: selectedBroker,
-        brokerName: BROKER_CONFIG[selectedBroker].name,
-        clientId,
-        funds: fundData,
-      });
-      setConnected(true);
+      setSessions((prev) => ({
+        ...prev,
+        [selectedBroker]: { clientId, funds: fundData },
+      }));
 
-      // Notify trade engine which broker execution server to use
+      // Newest login becomes the trade broker (existing behavior)
       fetch("/next-api/broker/active", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: apiUrl }),
       }).catch(() => {});
+      setActiveBroker(selectedBroker);
     } catch {
       const port =
         selectedBroker === "angelone"
@@ -317,33 +389,57 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
     zdRequestToken,
   ]);
 
-  // ── Disconnect handler ──
-  const handleDisconnect = useCallback(async () => {
-    if (accountInfo) {
-      const apiUrl = BROKER_CONFIG[accountInfo.broker].apiUrl;
-      try {
-        await fetch(`${apiUrl}/auth/logout`, { method: "POST" });
-      } catch {
-        // server unreachable — still clear local state
-      }
-    }
-    setConnected(false);
-    setAccountInfo(null);
+  // ── Set trade broker (radio) — routes orders without touching sessions ──
+  const handleSetActiveBroker = useCallback((broker: BrokerType) => {
+    fetch("/next-api/broker/active", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: BROKER_CONFIG[broker].apiUrl }),
+    }).catch(() => {});
+    setActiveBroker(broker);
+  }, []);
 
-    // Reset trade engine to default broker URL
-    fetch("/next-api/broker/active", { method: "DELETE" }).catch(() => {});
-    setAoApiKey("");
-    setAoClientCode("");
-    setAoPassword("");
-    setAoTotpSecret("");
-    setFtApiKey("");
-    setFtApiSecret("");
-    setFtRequestCode("");
-    setZdApiKey("");
-    setZdApiSecret("");
-    setZdRequestToken("");
+  // ── Disconnect handler — logs out ONLY the selected broker ──
+  const handleDisconnect = useCallback(async () => {
+    const broker = selectedBroker;
+    if (!window.confirm(`Disconnect ${BROKER_CONFIG[broker].name}?`)) return;
+    const apiUrl = BROKER_CONFIG[broker].apiUrl;
+    try {
+      await fetch(`${apiUrl}/auth/logout`, { method: "POST" });
+    } catch {
+      // server unreachable — still clear local state
+    }
+
+    setSessions((prev) => {
+      const next = { ...prev };
+      delete next[broker];
+      return next;
+    });
+
+    // If this broker was routing orders, reset trade engine to default
+    if (activeBroker === broker) {
+      fetch("/next-api/broker/active", { method: "DELETE" })
+        .then(() => refreshActiveBroker())
+        .catch(() => setActiveBroker(null));
+    }
+
+    // Clear only this broker's credential fields
+    if (broker === "angelone") {
+      setAoApiKey("");
+      setAoClientCode("");
+      setAoPassword("");
+      setAoTotpSecret("");
+    } else if (broker === "flattrade") {
+      setFtApiKey("");
+      setFtApiSecret("");
+      setFtRequestCode("");
+    } else {
+      setZdApiKey("");
+      setZdApiSecret("");
+      setZdRequestToken("");
+    }
     setError("");
-  }, [accountInfo]);
+  }, [selectedBroker, activeBroker, refreshActiveBroker]);
 
   const formatCurrency = (val: number) =>
     "₹" +
@@ -352,11 +448,36 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
       maximumFractionDigits: 2,
     });
 
-  // ── Connected State ──
-  if (connected && accountInfo) {
-    const fundRows = FUND_ROWS_MAP[accountInfo.broker];
+  // ── Broker dropdown — ALWAYS visible ──
+  const brokerSelect = (
+    <span className="flex items-center gap-2">
+      {desktop && <span className="text-sm font-semibold">Connect</span>}
+      <select
+      value={selectedBroker}
+      onChange={(e) => {
+        setSelectedBroker(e.target.value as BrokerType);
+        setError("");
+      }}
+      disabled={loading}
+      className="text-sm border rounded-md px-2 py-1.5 bg-background text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-ring"
+    >
+      <option value="angelone">Angel One</option>
+      <option value="flattrade">Flattrade</option>
+      <option value="zerodha">Zerodha</option>
+      </select>
+    </span>
+  );
 
-    const fundsContent = (
+  const selectElement = desktop
+    ? (selectSlot ? createPortal(brokerSelect, selectSlot) : null)
+    : brokerSelect;
+
+  // ── Funds panel for a broker ──
+  const fundsContentFor = (broker: BrokerType) => {
+    const session = sessions[broker];
+    const fundRows = FUND_ROWS_MAP[broker];
+
+    return (
       <div className="space-y-1">
         {fundRows.map((row, i, arr) => (
           <div
@@ -393,86 +514,489 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
               </div>
             </div>
             <span className={`text-sm font-bold ${row.color}`}>
-              {formatCurrency(accountInfo.funds[row.key] ?? 0)}
+              {formatCurrency(session?.funds[row.key] ?? 0)}
             </span>
           </div>
         ))}
       </div>
     );
+  };
 
-    if (desktop) {
-      const labelStyle = { color: "var(--theme-popup-label)", fontSize: "10px", fontWeight: "bold", textTransform: "uppercase" as const, letterSpacing: "0.5px" };
-      const sectionCardStyle = { background: "var(--theme-popup-field-bg)", borderColor: "var(--theme-popup-field-border)" };
+  // ── Choose Broker For Trade — radio group, enabled only when logged in ──
+  const tradeBrokerRadios = (
+    <>
+      <div className="flex flex-wrap gap-x-6 gap-y-2">
+        {TRADE_BROKER_ORDER.map((broker) => {
+          const hasSession = !!sessions[broker];
+          return (
+            <label
+              key={broker}
+              className={`flex items-center gap-2 text-sm ${
+                hasSession ? "cursor-pointer" : "opacity-50 cursor-not-allowed"
+              }`}
+            >
+              <input
+                type="radio"
+                name="trade-broker"
+                checked={activeBroker === broker}
+                disabled={!hasSession}
+                onChange={() => handleSetActiveBroker(broker)}
+                className="accent-green-600"
+              />
+              <span className="font-medium">{BROKER_CONFIG[broker].name}</span>
+            </label>
+          );
+        })}
+      </div>
+      {activeBroker && !sessions[activeBroker] && (
+        <p className="text-xs text-muted-foreground">
+          Orders → {BROKER_CONFIG[activeBroker].name} (not connected)
+        </p>
+      )}
+    </>
+  );
 
-      return (
-        <div className="space-y-6">
-          <section>
-            <div className="mb-4" style={labelStyle}>User Profile</div>
-            <div className="p-4 rounded-xl border space-y-4" style={sectionCardStyle}>
-              <div className="flex items-center justify-between">
-                <div className="flex flex-col">
-                  <span className="text-xs font-bold opacity-60 uppercase" style={{ fontSize: "10px" }}>Connection Status</span>
-                  <Badge variant="success" className="font-black mt-1">CONNECTED</Badge>
-                </div>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  className="font-black"
-                  onClick={handleDisconnect}
-                >
-                  DISCONNECT
-                </Button>
-              </div>
+  const desktopTradeBrokerRadios = (
+    <>
+      <div className="flex flex-wrap items-center gap-4">
+        {TRADE_BROKER_ORDER.map((broker) => {
+          const hasSession = !!sessions[broker];
+          const isSelected = activeBroker === broker;
+          return (
+            <label
+              key={broker}
+              className={`flex items-center gap-3.5 px-5 py-3 rounded-xl border transition-all select-none ${
+                hasSession ? "cursor-pointer" : "opacity-40 cursor-not-allowed"
+              } ${
+                isSelected
+                  ? "bg-green-500/10 border-green-500/50 shadow-sm"
+                  : "bg-background/40 border-black/10 hover:border-black/25"
+              }`}
+            >
+              <input
+                type="radio"
+                name="trade-broker-desktop"
+                checked={isSelected}
+                disabled={!hasSession}
+                onChange={() => handleSetActiveBroker(broker)}
+                className="w-5 h-5 accent-green-600 cursor-pointer"
+              />
+              <span className={`text-base font-bold tracking-wide ${isSelected ? "text-green-600 dark:text-green-400" : ""}`}>
+                {BROKER_CONFIG[broker].name}
+              </span>
+              {hasSession && (
+                <span className="w-2.5 h-2.5 rounded-full bg-green-500" title="Connected" />
+              )}
+            </label>
+          );
+        })}
+        {activeBroker && sessions[activeBroker] && (() => {
+          const margin = sessions[activeBroker].funds[AVAILABLE_MARGIN_KEY[activeBroker]] ?? 0;
+          const color = margin < 0 ? "text-red-600 dark:text-red-400" : margin > 0 ? "text-green-600 dark:text-green-400" : "text-foreground";
+          return (
+            <span className="ml-[10px] flex items-center gap-2.5 text-lg">
+              <span className="h-7 w-px" style={{ background: "var(--theme-popup-field-border)" }} />
+              <img src={BROKER_CONFIG[activeBroker].logo} alt={BROKER_CONFIG[activeBroker].name} className="h-10 w-10 object-contain rounded-lg p-1 bg-white border border-black/10 shrink-0" />
+              <span className="text-muted-foreground">Available Margin: </span>
+              <span className={`font-bold ${color}`}>{formatCurrency(margin)}</span>
+            </span>
+          );
+        })()}
+      </div>
+      {activeBroker && !sessions[activeBroker] && (
+        <p className="text-xs text-muted-foreground mt-2">
+          Orders → {BROKER_CONFIG[activeBroker].name} (not connected)
+        </p>
+      )}
+    </>
+  );
 
-              <div className="pt-2 border-t border-black/5">
-                <div className="text-xs font-bold opacity-60 uppercase mb-1" style={{ fontSize: "10px" }}>Active Broker</div>
-                <div className="text-lg font-black tracking-wider">{accountInfo.brokerName}</div>
-              </div>
+  const mobileTradeBrokerCard = (
+    <Card className="w-full">
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-base font-semibold">
+          <ArrowLeftRight className="w-5 h-5" />
+          Choose Broker For Trade
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="pt-0">
+        {tradeBrokerRadios}
+      </CardContent>
+    </Card>
+  );
 
-              <div className="pt-2 border-t border-black/5">
-                <div className="text-xs font-bold opacity-60 uppercase mb-1" style={{ fontSize: "10px" }}>
-                  {accountInfo.broker === "angelone" ? "Client Code" : "User ID"}
-                </div>
-                <div className="text-lg font-black tracking-wider">{accountInfo.clientId}</div>
-              </div>
-            </div>
-          </section>
+  const tradeBrokerBanner = (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <ArrowLeftRight size={24} style={{ color: "var(--theme-popup-border)" }} />
+        <h2 className="text-xl font-bold">Choose Broker For Trade</h2>
+      </div>
+      <div
+        className="p-4 rounded-xl border"
+        style={{ background: "var(--theme-popup-field-bg)", borderColor: "var(--theme-popup-field-border)" }}
+      >
+        {desktopTradeBrokerRadios}
+      </div>
+    </div>
+  );
 
-          <section>
-            <div className="mb-4" style={labelStyle}>Financial Summary</div>
-            <div className="p-4 rounded-xl border" style={sectionCardStyle}>
-              {fundsContent}
-            </div>
-          </section>
+  const tradeBrokerElement = desktop
+    ? (tradeSlot ? createPortal(tradeBrokerBanner, tradeSlot) : null)
+    : mobileTradeBrokerCard;
+
+  // ── Login form for the selected broker ──
+  const loginForm = (
+    <>
+      {selectedBroker === "angelone" ? (
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground">
+              API Key
+            </label>
+            <Input
+              type="password"
+              placeholder="SmartAPI key (optional if set in .env)"
+              value={aoApiKey}
+              onChange={(e) => setAoApiKey(e.target.value)}
+              disabled={loading}
+              autoComplete="new-password"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground">
+              Client Code
+            </label>
+            <Input
+              placeholder="e.g. S1234567"
+              value={aoClientCode}
+              onChange={(e) => setAoClientCode(e.target.value)}
+              disabled={loading}
+              autoComplete="off"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground">
+              Password
+            </label>
+            <Input
+              type="password"
+              placeholder="Enter password"
+              value={aoPassword}
+              onChange={(e) => setAoPassword(e.target.value)}
+              disabled={loading}
+              autoComplete="new-password"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground">
+              TOTP Secret
+            </label>
+            <Input
+              type="password"
+              placeholder="Enter TOTP secret"
+              value={aoTotpSecret}
+              onChange={(e) => setAoTotpSecret(e.target.value)}
+              disabled={loading}
+              autoComplete="new-password"
+            />
+          </div>
         </div>
-      );
-    }
+      ) : selectedBroker === "flattrade" ? (
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground">
+              API Key
+            </label>
+            <Input
+              type="password"
+              placeholder="Flattrade API key"
+              value={ftApiKey}
+              onChange={(e) => setFtApiKey(e.target.value)}
+              disabled={loading}
+              autoComplete="new-password"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground">
+              API Secret
+            </label>
+            <Input
+              type="password"
+              placeholder="Flattrade API secret"
+              value={ftApiSecret}
+              onChange={(e) => setFtApiSecret(e.target.value)}
+              disabled={loading}
+              autoComplete="new-password"
+            />
+          </div>
+
+          <Button
+            type="button"
+            className={`w-full h-9 ${
+              ftApiKey.trim() && ftApiSecret.trim()
+                ? "bg-green-600 hover:bg-green-700 text-white"
+                : "bg-gray-300 text-gray-500 cursor-not-allowed"
+            }`}
+            disabled={!ftApiKey.trim() || !ftApiSecret.trim()}
+            onClick={() => {
+              // Save credentials to localStorage before redirect
+              localStorage.setItem("ft_pending_apiKey", ftApiKey.trim());
+              localStorage.setItem("ft_pending_apiSecret", ftApiSecret.trim());
+
+              // Open Flattrade auth
+              window.open(
+                `https://auth.flattrade.in/?app_key=${ftApiKey.trim()}`,
+                "_blank"
+              );
+            }}
+          >
+            Generate Code
+          </Button>
+
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground">
+              Request Code
+            </label>
+            <Input
+              placeholder="Code from Flattrade auth redirect URL"
+              value={ftRequestCode}
+              onChange={(e) => {
+                let val = e.target.value;
+                // Auto-extract code from pasted redirect URL
+                // e.g. http://localhost:3000/callback?code=abc-123&client=FT050489
+                try {
+                  if (val.includes("code=")) {
+                    const url = new URL(val);
+                    const code = url.searchParams.get("code");
+                    if (code) val = code;
+                  }
+                } catch {
+                  // not a valid URL, use raw value
+                }
+                setFtRequestCode(val);
+              }}
+              disabled={loading}
+            />
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground">
+              API Key
+            </label>
+            <Input
+              type="password"
+              placeholder="Zerodha Kite API key"
+              value={zdApiKey}
+              onChange={(e) => setZdApiKey(e.target.value)}
+              disabled={loading}
+              autoComplete="new-password"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground">
+              API Secret
+            </label>
+            <Input
+              type="password"
+              placeholder="Zerodha Kite API secret"
+              value={zdApiSecret}
+              onChange={(e) => setZdApiSecret(e.target.value)}
+              disabled={loading}
+              autoComplete="new-password"
+            />
+          </div>
+
+          <Button
+            type="button"
+            className={`w-full h-9 ${
+              zdApiKey.trim() && zdApiSecret.trim()
+                ? "bg-green-600 hover:bg-green-700 text-white"
+                : "bg-gray-300 text-gray-500 cursor-not-allowed"
+            }`}
+            disabled={!zdApiKey.trim() || !zdApiSecret.trim()}
+            onClick={() => {
+              // Save credentials to localStorage before redirect
+              localStorage.setItem("zd_pending_apiKey", zdApiKey.trim());
+              localStorage.setItem("zd_pending_apiSecret", zdApiSecret.trim());
+
+              // Open Zerodha Kite Connect auth login
+              window.open(
+                `https://kite.zerodha.com/connect/login?v=3&api_key=${zdApiKey.trim()}`,
+                "_blank"
+              );
+            }}
+          >
+            Login with Kite
+          </Button>
+
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground">
+              Request Token
+            </label>
+            <Input
+              placeholder="Token from Zerodha redirect URL"
+              value={zdRequestToken}
+              onChange={(e) => {
+                let val = e.target.value;
+                // Auto-extract request_token from pasted redirect URL
+                // e.g. http://localhost:3000/callback?action=login&status=success&request_token=abc123
+                try {
+                  if (val.includes("request_token=") || val.includes("requestToken=")) {
+                    const url = new URL(val);
+                    const token = url.searchParams.get("request_token") || url.searchParams.get("requestToken");
+                    if (token) val = token;
+                  }
+                } catch {
+                  // not a valid URL, use raw value
+                }
+                setZdRequestToken(val);
+              }}
+              disabled={loading}
+            />
+          </div>
+        </div>
+      )}
+
+      <Button
+        className="w-full"
+        size="lg"
+        onClick={handleConnect}
+        disabled={loading}
+      >
+        {loading ? (
+          <>
+            <Loader2 className="w-4 h-4 animate-spin mr-1" />
+            Connecting…
+          </>
+        ) : (
+          "Connect"
+        )}
+      </Button>
+
+      {error && (
+        <p className="text-xs text-destructive text-center">{error}</p>
+      )}
+    </>
+  );
+
+  // ── Desktop layout — connected broker selected ──
+  if (desktop && selectedSession) {
+    const labelStyle = { color: "var(--theme-popup-label)", fontSize: "10px", fontWeight: "bold", textTransform: "uppercase" as const, letterSpacing: "0.5px" };
+    const sectionCardStyle = { background: "var(--theme-popup-field-bg)", borderColor: "var(--theme-popup-field-border)" };
 
     return (
-      <Card className="w-full">
-        <CardHeader>
-          <div className="flex flex-col gap-3">
-            <CardTitle className="flex items-center gap-2 text-lg font-semibold">
-              <UserCircle className="w-5 h-5" />
-              {accountInfo.brokerName}
-            </CardTitle>
-            <span className="text-xs text-muted-foreground -mt-2">
-              Trading Account
-            </span>
-
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Status:</span>
-              <Badge variant="success" className="font-semibold">
-                Connected
-              </Badge>
+      <div className="space-y-6">
+        <section>
+          <div className="mb-4" style={labelStyle}>User Profile</div>
+          <div className="p-4 rounded-xl border space-y-4" style={sectionCardStyle}>
+            <div className="flex items-center justify-between">
+              <div className="flex flex-col">
+                <span className="text-xs font-bold opacity-60 uppercase" style={{ fontSize: "10px" }}>Connection Status</span>
+                <Badge variant="success" className="font-black mt-1">CONNECTED</Badge>
+              </div>
+              <Button
+                variant="destructive"
+                size="sm"
+                className="font-black"
+                onClick={handleDisconnect}
+              >
+                DISCONNECT
+              </Button>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="pt-2 border-t border-black/5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <img
+                  src={BROKER_CONFIG[selectedBroker].logo}
+                  alt={BROKER_CONFIG[selectedBroker].name}
+                  className="w-10 h-10 object-contain rounded-lg p-1 bg-white border border-black/10 shrink-0"
+                />
+                <div>
+                  <div className="text-xs font-bold opacity-60 uppercase mb-1" style={{ fontSize: "10px" }}>Active Broker</div>
+                  <div className="text-lg font-black tracking-wider">{BROKER_CONFIG[selectedBroker].name}</div>
+                </div>
+              </div>
+              {selectElement}
+            </div>
+
+            <div className="pt-2 border-t border-black/5">
+              <div className="text-xs font-bold opacity-60 uppercase mb-1" style={{ fontSize: "10px" }}>
+                {selectedBroker === "angelone" ? "Client Code" : "User ID"}
+              </div>
+              <div className="text-lg font-black tracking-wider">{selectedSession.clientId}</div>
+            </div>
+
+            {selectedBroker === "zerodha" && (
+              <div className="text-xs opacity-60" style={{ fontSize: "10px" }}>
+                Disconnecting Zerodha also stops the Kite data feed
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section>
+          <div className="mb-4" style={labelStyle}>Financial Summary</div>
+          <div className="p-4 rounded-xl border" style={sectionCardStyle}>
+            {fundsContentFor(selectedBroker)}
+          </div>
+        </section>
+
+        {tradeBrokerElement}
+      </div>
+    );
+  }
+
+  // ── Shared Card layout — mobile always, desktop when selected broker not logged in ──
+  return (
+    <div className="space-y-4 w-full">
+      {tradeBrokerElement}
+
+      <Card className="w-full">
+        <CardHeader>
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <img
+                src={BROKER_CONFIG[selectedBroker].logo}
+                alt={BROKER_CONFIG[selectedBroker].name}
+                className="w-14 h-14 object-contain rounded-xl p-1.5 bg-white border border-black/10 shadow-sm shrink-0"
+              />
+              <div className="flex flex-col justify-center">
+                <CardTitle className="text-xl font-bold leading-tight">
+                  {BROKER_CONFIG[selectedBroker].name}
+                </CardTitle>
+                <span className="text-xs text-muted-foreground mt-0.5">
+                  Trading Account
+                </span>
+                <div className="flex items-center gap-2 mt-1">
+                  <span className="text-xs text-muted-foreground font-medium">Status:</span>
+                  {selectedSession ? (
+                    <Badge variant="success" className="font-semibold text-xs py-0">
+                      Connected
+                    </Badge>
+                  ) : (
+                    <Badge variant="destructive" className="font-semibold text-xs py-0">
+                      Disconnected
+                    </Badge>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {selectElement}
+          </div>
+
+          {selectedSession && (
+            <div className="flex items-center gap-3 mt-2">
               <span className="text-sm font-bold">
-                {accountInfo.broker === "angelone"
-                  ? "Client Code"
-                  : "User ID"}
-                : {accountInfo.clientId}
+                {selectedBroker === "angelone" ? "Client Code" : "User ID"}
+                : {selectedSession.clientId}
               </span>
               <Button
                 variant="destructive"
@@ -482,297 +1006,19 @@ export default function BrokerLoginCard({ desktop = false }: { desktop?: boolean
                 DISCONNECT
               </Button>
             </div>
-          </div>
+          )}
+
+          {selectedSession && selectedBroker === "zerodha" && (
+            <span className="text-xs text-muted-foreground">
+              Disconnecting Zerodha also stops the Kite data feed
+            </span>
+          )}
         </CardHeader>
 
-        <CardContent className="space-y-3">
-          <Separator />
-
-          {fundsContent}
+        <CardContent className="space-y-4">
+          {selectedSession ? fundsContentFor(selectedBroker) : loginForm}
         </CardContent>
       </Card>
-    );
-  }
-
-  // ── Disconnected State (Login Form) ──
-  return (
-    <Card className="w-full">
-      <CardHeader>
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between">
-            <CardTitle className="flex items-center gap-2 text-lg font-semibold">
-              <UserCircle className="w-5 h-5" />
-              {BROKER_CONFIG[selectedBroker].name}
-            </CardTitle>
-
-            <select
-              value={selectedBroker}
-              onChange={(e) => {
-                setSelectedBroker(e.target.value as BrokerType);
-                setError("");
-              }}
-              disabled={loading}
-              className="text-sm border rounded-md px-2 py-1.5 bg-background text-foreground cursor-pointer focus:outline-none focus:ring-2 focus:ring-ring"
-            >
-              <option value="angelone">Angel One</option>
-              <option value="flattrade">Flattrade</option>
-              <option value="zerodha">Zerodha</option>
-            </select>
-          </div>
-
-          <span className="text-xs text-muted-foreground">
-            Trading Account
-          </span>
-
-          <div className="flex items-center gap-2 mt-1">
-            <span className="text-sm text-muted-foreground">Status:</span>
-            <Badge variant="destructive" className="font-semibold">
-              Disconnected
-            </Badge>
-          </div>
-        </div>
-      </CardHeader>
-
-      <CardContent className="space-y-4">
-        <Separator />
-
-        {selectedBroker === "angelone" ? (
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">
-                API Key
-              </label>
-              <Input
-                type="password"
-                placeholder="SmartAPI key (optional if set in .env)"
-                value={aoApiKey}
-                onChange={(e) => setAoApiKey(e.target.value)}
-                disabled={loading}
-                autoComplete="new-password"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">
-                Client Code
-              </label>
-              <Input
-                placeholder="e.g. S1234567"
-                value={aoClientCode}
-                onChange={(e) => setAoClientCode(e.target.value)}
-                disabled={loading}
-                autoComplete="off"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">
-                Password
-              </label>
-              <Input
-                type="password"
-                placeholder="Enter password"
-                value={aoPassword}
-                onChange={(e) => setAoPassword(e.target.value)}
-                disabled={loading}
-                autoComplete="new-password"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">
-                TOTP Secret
-              </label>
-              <Input
-                type="password"
-                placeholder="Enter TOTP secret"
-                value={aoTotpSecret}
-                onChange={(e) => setAoTotpSecret(e.target.value)}
-                disabled={loading}
-                autoComplete="new-password"
-              />
-            </div>
-          </div>
-        ) : selectedBroker === "flattrade" ? (
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">
-                API Key
-              </label>
-              <Input
-                type="password"
-                placeholder="Flattrade API key"
-                value={ftApiKey}
-                onChange={(e) => setFtApiKey(e.target.value)}
-                disabled={loading}
-                autoComplete="new-password"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">
-                API Secret
-              </label>
-              <Input
-                type="password"
-                placeholder="Flattrade API secret"
-                value={ftApiSecret}
-                onChange={(e) => setFtApiSecret(e.target.value)}
-                disabled={loading}
-                autoComplete="new-password"
-              />
-            </div>
-
-            <Button
-              type="button"
-              className={`w-full h-9 ${
-                ftApiKey.trim() && ftApiSecret.trim()
-                  ? "bg-green-600 hover:bg-green-700 text-white"
-                  : "bg-gray-300 text-gray-500 cursor-not-allowed"
-              }`}
-              disabled={!ftApiKey.trim() || !ftApiSecret.trim()}
-              onClick={() => {
-                // Save credentials to localStorage before redirect
-                localStorage.setItem("ft_pending_apiKey", ftApiKey.trim());
-                localStorage.setItem("ft_pending_apiSecret", ftApiSecret.trim());
-
-                // Open Flattrade auth
-                window.open(
-                  `https://auth.flattrade.in/?app_key=${ftApiKey.trim()}`,
-                  "_blank"
-                );
-              }}
-            >
-              Generate Code
-            </Button>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">
-                Request Code
-              </label>
-              <Input
-                placeholder="Code from Flattrade auth redirect URL"
-                value={ftRequestCode}
-                onChange={(e) => {
-                  let val = e.target.value;
-                  // Auto-extract code from pasted redirect URL
-                  // e.g. http://localhost:3000/callback?code=abc-123&client=FT050489
-                  try {
-                    if (val.includes("code=")) {
-                      const url = new URL(val);
-                      const code = url.searchParams.get("code");
-                      if (code) val = code;
-                    }
-                  } catch {
-                    // not a valid URL, use raw value
-                  }
-                  setFtRequestCode(val);
-                }}
-                disabled={loading}
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">
-                API Key
-              </label>
-              <Input
-                type="password"
-                placeholder="Zerodha Kite API key"
-                value={zdApiKey}
-                onChange={(e) => setZdApiKey(e.target.value)}
-                disabled={loading}
-                autoComplete="new-password"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">
-                API Secret
-              </label>
-              <Input
-                type="password"
-                placeholder="Zerodha Kite API secret"
-                value={zdApiSecret}
-                onChange={(e) => setZdApiSecret(e.target.value)}
-                disabled={loading}
-                autoComplete="new-password"
-              />
-            </div>
-
-            <Button
-              type="button"
-              className={`w-full h-9 ${
-                zdApiKey.trim() && zdApiSecret.trim()
-                  ? "bg-green-600 hover:bg-green-700 text-white"
-                  : "bg-gray-300 text-gray-500 cursor-not-allowed"
-              }`}
-              disabled={!zdApiKey.trim() || !zdApiSecret.trim()}
-              onClick={() => {
-                // Save credentials to localStorage before redirect
-                localStorage.setItem("zd_pending_apiKey", zdApiKey.trim());
-                localStorage.setItem("zd_pending_apiSecret", zdApiSecret.trim());
-
-                // Open Zerodha Kite Connect auth login
-                window.open(
-                  `https://kite.zerodha.com/connect/login?v=3&api_key=${zdApiKey.trim()}`,
-                  "_blank"
-                );
-              }}
-            >
-              Login with Kite
-            </Button>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">
-                Request Token
-              </label>
-              <Input
-                placeholder="Token from Zerodha redirect URL"
-                value={zdRequestToken}
-                onChange={(e) => {
-                  let val = e.target.value;
-                  // Auto-extract request_token from pasted redirect URL
-                  // e.g. http://localhost:3000/callback?action=login&status=success&request_token=abc123
-                  try {
-                    if (val.includes("request_token=") || val.includes("requestToken=")) {
-                      const url = new URL(val);
-                      const token = url.searchParams.get("request_token") || url.searchParams.get("requestToken");
-                      if (token) val = token;
-                    }
-                  } catch {
-                    // not a valid URL, use raw value
-                  }
-                  setZdRequestToken(val);
-                }}
-                disabled={loading}
-              />
-            </div>
-          </div>
-        )}
-
-        <Button
-          className="w-full"
-          size="lg"
-          onClick={handleConnect}
-          disabled={loading}
-        >
-          {loading ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin mr-1" />
-              Connecting…
-            </>
-          ) : (
-            "Connect"
-          )}
-        </Button>
-
-        {error && (
-          <p className="text-xs text-destructive text-center">{error}</p>
-        )}
-      </CardContent>
-    </Card>
+    </div>
   );
 }

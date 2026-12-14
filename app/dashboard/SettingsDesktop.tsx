@@ -7,8 +7,10 @@ import { playSound, setVolume } from "@/lib/sounds";
 import { useTheme } from "@/components/ThemeProvider";
 import { useTradeStore } from "../store/TradeStore";
 import { useSharedAiSettings } from "@/lib/useSharedAiSettings";
+import { useSharedWatchdogSettings } from "@/lib/useSharedWatchdogSettings";
+import ScalpingWatchdogSection from "./ScalpingWatchdogSection";
 
-const APP_VERSION = "1.0.0";
+const APP_VERSION = "1.1.0";
 
 interface ClampedNumericFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> {
   value: number;
@@ -79,6 +81,30 @@ function getDisplayName(key: string) {
   return STRATEGY_DISPLAY_NAMES[key] || key;
 }
 
+// ₹ per 1M tokens (input/output) — snapshot Nov 2026, update when pricing changes
+const AI_MODEL_PRICING: Record<string, { in: number; out: number }> = {
+  "deepseek/deepseek-chat": { in: 25.27, out: 101.01 },
+  "anthropic/claude-haiku-4.5": { in: 98.04, out: 490.21 },
+  "gemini/gemini-3.5-flash-lite": { in: 30.29, out: 252.96 },
+  "openrouter/meta-llama/llama-4-scout": { in: 10.02, out: 30.05 },
+  "deepseek/deepseek-v4-flash": { in: 45.32, out: 134.93 },
+  "sarvam-105b": { in: 10, out: 25 },
+  "deepseekv4.1-flash-1017": { in: 14, out: 55 },
+  "glm5.3-flash": { in: 13.5, out: 45 },
+  "gemma4": { in: 35, out: 90 },
+};
+
+// ~1500 tok in per call, 1 call/min/symbol, 300 min/day.
+// Thinking "low" adds ~900 reasoning tok billed as output (glm5.3-flash always thinks)
+function modelCostNote(modelId: string, provider: string, thinkingLevel: string): string {
+  if (provider === "groq") return "Free tier";
+  const p = AI_MODEL_PRICING[modelId];
+  if (!p) return "";
+  const outTok = thinkingLevel === "low" || modelId === "glm5.3-flash" ? 1200 : 300;
+  const perDay = ((1500 * p.in + outTok * p.out) / 1e6) * 300;
+  return `≈₹${perDay.toFixed(1)}/day per symbol`;
+}
+
 export default function SettingsDesktop() {
   const [activeStrategy, setActiveStrategy] = useState<string>("");
   const [availableStrategies, setAvailableStrategies] = useState<string[]>([]);
@@ -97,22 +123,40 @@ export default function SettingsDesktop() {
   const autoCutoffLoadedRef = useRef(false);
   const autoCutoffDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [watchdogEnabled, setWatchdogEnabled] = useState(false);
-  const [watchdogCheckpoints, setWatchdogCheckpoints] = useState<Array<{ points: number; breakBelow: number; trailing?: boolean }>>([
-    { points: 16, breakBelow: 10 },
-    { points: 25, breakBelow: 15 },
-    { points: 40, breakBelow: 25 },
-    { points: 60, breakBelow: 40 },
-    { points: 100, breakBelow: 80 },
-    { points: 130, breakBelow: 105 },
-    { points: 150, breakBelow: 125 },
-    { points: 170, breakBelow: 145 },
-    { points: 190, breakBelow: 160 },
-    { points: 210, breakBelow: 180 },
-  ]);
+  const { settings: watchdogSettings, updateSettings: updateWatchdogSettings } = useSharedWatchdogSettings();
+  const watchdogEnabled = watchdogSettings.watchdogEnabled;
+  const watchdogCheckpoints = watchdogSettings.watchdogCheckpoints;
+  const watchdogSlEnabled = watchdogSettings.watchdogSlEnabled;
+  const watchdogSlPoints = watchdogSettings.watchdogSlPoints;
+  const watchdogAiSlEnabled = watchdogSettings.watchdogAiSlEnabled;
+  const watchdogAiSlPoints = watchdogSettings.watchdogAiSlPoints;
+  const scalpingEnabled = watchdogSettings.scalpingEnabled;
+  const scalpingMinHealthyBody = watchdogSettings.scalpingMinHealthyBody;
+  const scalpingTargetPoints = watchdogSettings.scalpingTargetPoints;
+  const scalpingTargetBuffer = watchdogSettings.scalpingTargetBuffer;
+  const scalpingSymbols = watchdogSettings.scalpingSymbols;
+  const liveReversalEnabled = watchdogSettings.liveReversalEnabled;
+  const trendScalpEnabled = watchdogSettings.trendScalpEnabled;
+  const scalpingPremiumConfirmPct = watchdogSettings.scalpingPremiumConfirmPct;
+  const scalpingMinTargetHoldSec = watchdogSettings.scalpingMinTargetHoldSec;
+  const trendScalpHoldSec = watchdogSettings.trendScalpHoldSec;
+  const liveReversalMinHealthyBody = watchdogSettings.liveReversalMinHealthyBody;
+  const liveReversalSlPoints = watchdogSettings.liveReversalSlPoints;
+  const liveReversalSlHoldSec = watchdogSettings.liveReversalSlHoldSec;
+  const liveReversalRoomMin = watchdogSettings.liveReversalRoomMin;
+  const liveReversalRoomPts = watchdogSettings.liveReversalRoomPts;
+  const pivotZoneWidthAtr = watchdogSettings.pivotZoneWidthAtr;
+  const pivotZoneRoomAtr = watchdogSettings.pivotZoneRoomAtr;
+  const scalpMacdFilter = watchdogSettings.scalpMacdFilter;
+  const trendScalpMinHealthyBody = watchdogSettings.trendScalpMinHealthyBody;
+  const trendScalpSlPoints = watchdogSettings.trendScalpSlPoints;
+  const trendScalpSlHoldSec = watchdogSettings.trendScalpSlHoldSec;
+  const trendJumpEnabled = watchdogSettings.trendJumpEnabled;
+  const trendJumpMinHealthyBody = watchdogSettings.trendJumpMinHealthyBody;
+  const trendJumpSlPoints = watchdogSettings.trendJumpSlPoints;
+  const trendJumpSlHoldSec = watchdogSettings.trendJumpSlHoldSec;
+
   const [watchdogTab, setWatchdogTab] = useState<"profit" | "negative">("profit");
-  const [watchdogSlEnabled, setWatchdogSlEnabled] = useState(false);
-  const [watchdogSlPoints, setWatchdogSlPoints] = useState(15);
   const watchdogLoadedRef = useRef(false);
   const watchdogDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -132,7 +176,9 @@ export default function SettingsDesktop() {
   const aiUseHeikinAshi = aiSettings.useHeikinAshi;
   const aiProvider = aiSettings.provider;
   const aiModel = aiSettings.model;
+  const aiThinkingLevel = aiSettings.thinkingLevel;
   const aiApiKey = aiSettings.apiKey;
+  const isLocalEngine = aiProvider === "local" || aiProvider === "local_v2" || aiProvider === "local_v3" || aiProvider === "local_v4";
 
   const aiSettingsLoadedRef = useRef(false);
   const aiDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -193,12 +239,39 @@ export default function SettingsDesktop() {
       .then((r) => r.json())
       .then((data) => {
         if (data && typeof data === "object") {
-          if (typeof data.watchdogEnabled === "boolean") setWatchdogEnabled(data.watchdogEnabled);
-          if (Array.isArray(data.watchdogCheckpoints)) {
-            setWatchdogCheckpoints(data.watchdogCheckpoints);
-          }
-          if (typeof data.watchdogSlEnabled === "boolean") setWatchdogSlEnabled(data.watchdogSlEnabled);
-          if (typeof data.watchdogSlPoints === "number") setWatchdogSlPoints(data.watchdogSlPoints);
+          updateWatchdogSettings({
+            watchdogEnabled: Boolean(data.watchdogEnabled),
+            watchdogCheckpoints: Array.isArray(data.watchdogCheckpoints) ? data.watchdogCheckpoints : watchdogSettings.watchdogCheckpoints,
+            watchdogSlEnabled: Boolean(data.watchdogSlEnabled),
+            watchdogSlPoints: typeof data.watchdogSlPoints === "number" ? data.watchdogSlPoints : 15,
+            watchdogAiSlEnabled: Boolean(data.watchdogAiSlEnabled),
+            watchdogAiSlPoints: typeof data.watchdogAiSlPoints === "number" ? data.watchdogAiSlPoints : 10,
+            scalpingEnabled: Boolean(data.scalpingEnabled),
+            scalpingMinHealthyBody: typeof data.scalpingMinHealthyBody === "number" ? data.scalpingMinHealthyBody : 10,
+            scalpingTargetPoints: typeof data.scalpingTargetPoints === "number" ? data.scalpingTargetPoints : 6,
+            scalpingTargetBuffer: typeof data.scalpingTargetBuffer === "number" ? data.scalpingTargetBuffer : 3,
+            scalpingSymbols: data.scalpingSymbols && typeof data.scalpingSymbols === "object" ? data.scalpingSymbols : {},
+            liveReversalEnabled: typeof data.liveReversalEnabled === "boolean" ? data.liveReversalEnabled : true,
+            trendScalpEnabled: Boolean(data.trendScalpEnabled),
+            scalpingPremiumConfirmPct: typeof data.scalpingPremiumConfirmPct === "number" ? data.scalpingPremiumConfirmPct : 5,
+            scalpingMinTargetHoldSec: typeof data.scalpingMinTargetHoldSec === "number" ? data.scalpingMinTargetHoldSec : 10,
+            trendScalpHoldSec: typeof data.trendScalpHoldSec === "number" ? data.trendScalpHoldSec : 10,
+            liveReversalMinHealthyBody: typeof data.liveReversalMinHealthyBody === "number" ? data.liveReversalMinHealthyBody : 10,
+            liveReversalSlPoints: typeof data.liveReversalSlPoints === "number" ? data.liveReversalSlPoints : 8,
+            liveReversalSlHoldSec: typeof data.liveReversalSlHoldSec === "number" ? data.liveReversalSlHoldSec : 10,
+            liveReversalRoomMin: typeof data.liveReversalRoomMin === "number" ? data.liveReversalRoomMin : 30,
+            liveReversalRoomPts: typeof data.liveReversalRoomPts === "number" ? data.liveReversalRoomPts : 40,
+            pivotZoneWidthAtr: typeof data.pivotZoneWidthAtr === "number" ? data.pivotZoneWidthAtr : 0.3,
+            pivotZoneRoomAtr: typeof data.pivotZoneRoomAtr === "number" ? data.pivotZoneRoomAtr : 0.4,
+            scalpMacdFilter: typeof data.scalpMacdFilter === "boolean" ? data.scalpMacdFilter : true,
+            trendScalpMinHealthyBody: typeof data.trendScalpMinHealthyBody === "number" ? data.trendScalpMinHealthyBody : 10,
+            trendScalpSlPoints: typeof data.trendScalpSlPoints === "number" ? data.trendScalpSlPoints : 8,
+            trendScalpSlHoldSec: typeof data.trendScalpSlHoldSec === "number" ? data.trendScalpSlHoldSec : 10,
+            trendJumpEnabled: Boolean(data.trendJumpEnabled),
+            trendJumpMinHealthyBody: typeof data.trendJumpMinHealthyBody === "number" ? data.trendJumpMinHealthyBody : 10,
+            trendJumpSlPoints: typeof data.trendJumpSlPoints === "number" ? data.trendJumpSlPoints : 8,
+            trendJumpSlHoldSec: typeof data.trendJumpSlHoldSec === "number" ? data.trendJumpSlHoldSec : 10,
+          });
           watchdogLoadedRef.current = true;
         }
       })
@@ -223,6 +296,7 @@ export default function SettingsDesktop() {
             useHeikinAshi: typeof data.useHeikinAshi === "boolean" ? data.useHeikinAshi : true,
             provider: typeof data.provider === "string" ? data.provider : "local",
             model: typeof data.model === "string" ? data.model : "openai/gpt-oss-120b",
+            thinkingLevel: data.thinkingLevel === "low" ? "low" : "off",
             apiKey: Array.isArray(data.apiKeys) ? data.apiKeys.join("\n") : (typeof data.apiKey === "string" ? data.apiKey : ""),
           });
           // Sync to localStorage as cache
@@ -359,11 +433,12 @@ export default function SettingsDesktop() {
           useHeikinAshi: aiUseHeikinAshi,
           provider: aiProvider,
           model: aiModel,
+          thinkingLevel: aiThinkingLevel,
           apiKeys: aiApiKey,
         }),
       }).catch(() => {});
     }, 500);
-  }, [aiGuardEnabled, aiEntryGuardEnabled, aiReEntryGuardEnabled, aiAutoExitEnabled, aiCandlesCount, aiRecentCandlesCount, aiEntryBufferMaxCandles, aiExitBufferCandles, aiConsiderVolume, aiUseHeikinAshi, aiProvider, aiModel, aiApiKey]);
+  }, [aiGuardEnabled, aiEntryGuardEnabled, aiReEntryGuardEnabled, aiAutoExitEnabled, aiCandlesCount, aiRecentCandlesCount, aiEntryBufferMaxCandles, aiExitBufferCandles, aiConsiderVolume, aiUseHeikinAshi, aiProvider, aiModel, aiThinkingLevel, aiApiKey]);
 
   useEffect(() => { postAiSettings(); }, [postAiSettings]);
 
@@ -380,13 +455,72 @@ export default function SettingsDesktop() {
           watchdogCheckpoints,
           watchdogSlEnabled,
           watchdogSlPoints,
+          watchdogAiSlEnabled,
+          watchdogAiSlPoints,
+          scalpingEnabled,
+          scalpingMinHealthyBody,
+          scalpingTargetPoints,
+          scalpingTargetBuffer,
+          scalpingSymbols,
+          liveReversalEnabled,
+          trendScalpEnabled,
+          scalpingPremiumConfirmPct,
+          scalpingMinTargetHoldSec,
+          trendScalpHoldSec,
+          liveReversalMinHealthyBody,
+          liveReversalSlPoints,
+          liveReversalSlHoldSec,
+          liveReversalRoomMin,
+          liveReversalRoomPts,
+          pivotZoneWidthAtr,
+          pivotZoneRoomAtr,
+          scalpMacdFilter,
+          trendScalpMinHealthyBody,
+          trendScalpSlPoints,
+          trendScalpSlHoldSec,
+          trendJumpEnabled,
+          trendJumpMinHealthyBody,
+          trendJumpSlPoints,
+          trendJumpSlHoldSec,
         }),
       }).catch((err) => console.error("Failed to save watchdog settings:", err));
     }, 400);
     return () => {
       if (watchdogDebounceRef.current) clearTimeout(watchdogDebounceRef.current);
     };
-  }, [watchdogEnabled, watchdogCheckpoints, watchdogSlEnabled, watchdogSlPoints]);
+  }, [
+    watchdogEnabled,
+    watchdogCheckpoints,
+    watchdogSlEnabled,
+    watchdogSlPoints,
+    watchdogAiSlEnabled,
+    watchdogAiSlPoints,
+    scalpingEnabled,
+    scalpingMinHealthyBody,
+    scalpingTargetPoints,
+    scalpingTargetBuffer,
+    scalpingSymbols,
+    liveReversalEnabled,
+    trendScalpEnabled,
+    scalpingPremiumConfirmPct,
+    scalpingMinTargetHoldSec,
+    trendScalpHoldSec,
+    liveReversalMinHealthyBody,
+    liveReversalSlPoints,
+    liveReversalSlHoldSec,
+    liveReversalRoomMin,
+    liveReversalRoomPts,
+    pivotZoneWidthAtr,
+    pivotZoneRoomAtr,
+    scalpMacdFilter,
+    trendScalpMinHealthyBody,
+    trendScalpSlPoints,
+    trendScalpSlHoldSec,
+    trendJumpEnabled,
+    trendJumpMinHealthyBody,
+    trendJumpSlPoints,
+    trendJumpSlHoldSec,
+  ]);
 
   // Test API key when it changes (or provider changes)
   const testAiConnection = useCallback(async () => {
@@ -667,7 +801,7 @@ export default function SettingsDesktop() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setWatchdogEnabled(!watchdogEnabled)}
+                      onClick={() => updateWatchdogSettings({ watchdogEnabled: !watchdogEnabled })}
                       style={{
                         width: 44,
                         height: 24,
@@ -721,7 +855,7 @@ export default function SettingsDesktop() {
                         border: `1px solid ${watchdogTab === "negative" ? "var(--theme-popup-border)" : "var(--theme-popup-field-border)"}`,
                       }}
                     >
-                      Negative Scenarios
+                      More Scenarios
                     </button>
                   </div>
 
@@ -749,11 +883,9 @@ export default function SettingsDesktop() {
                                   disabled={!watchdogEnabled}
                                   onChange={(e) => {
                                     const val = Number(e.target.value) || 0;
-                                    setWatchdogCheckpoints((prev) => {
-                                      const updated = [...prev];
-                                      updated[idx] = { ...updated[idx], points: val };
-                                      return updated;
-                                    });
+                                    const updated = [...watchdogCheckpoints];
+                                    updated[idx] = { ...updated[idx], points: val };
+                                    updateWatchdogSettings({ watchdogCheckpoints: updated });
                                   }}
                                   className="w-16 h-8 px-2 border rounded text-center text-sm font-semibold focus:outline-none"
                                   style={{ background: "var(--theme-popup-field-bg)", color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
@@ -776,11 +908,9 @@ export default function SettingsDesktop() {
                                   disabled={!watchdogEnabled}
                                   onChange={(e) => {
                                     const val = Number(e.target.value) || 0;
-                                    setWatchdogCheckpoints((prev) => {
-                                      const updated = [...prev];
-                                      updated[idx] = { ...updated[idx], breakBelow: val };
-                                      return updated;
-                                    });
+                                    const updated = [...watchdogCheckpoints];
+                                    updated[idx] = { ...updated[idx], breakBelow: val };
+                                    updateWatchdogSettings({ watchdogCheckpoints: updated });
                                   }}
                                   className="w-16 h-8 px-2 border rounded text-center text-sm font-semibold focus:outline-none"
                                   style={{ background: "var(--theme-popup-field-bg)", color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
@@ -792,11 +922,9 @@ export default function SettingsDesktop() {
                                 disabled={!watchdogEnabled}
                                 title="Trail: once armed, the floor follows the peak — exits after giving back (checkpoint − break) pts from the high"
                                 onClick={() => {
-                                  setWatchdogCheckpoints((prev) => {
-                                    const updated = [...prev];
-                                    updated[idx] = { ...updated[idx], trailing: !cp.trailing };
-                                    return updated;
-                                  });
+                                  const updated = [...watchdogCheckpoints];
+                                  updated[idx] = { ...updated[idx], trailing: !cp.trailing };
+                                  updateWatchdogSettings({ watchdogCheckpoints: updated });
                                 }}
                                 style={{
                                   height: 24,
@@ -842,7 +970,7 @@ export default function SettingsDesktop() {
                                 max={999}
                                 value={watchdogSlPoints}
                                 disabled={!watchdogEnabled}
-                                onChange={(e) => setWatchdogSlPoints(Math.max(0, Number(e.target.value) || 0))}
+                                onChange={(e) => updateWatchdogSettings({ watchdogSlPoints: Math.max(0, Number(e.target.value) || 0) })}
                                 className="w-16 h-8 px-2 border rounded text-center text-sm font-semibold focus:outline-none"
                                 style={{ background: "var(--theme-popup-field-bg)", color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
                               />
@@ -855,7 +983,7 @@ export default function SettingsDesktop() {
                               type="checkbox"
                               checked={watchdogSlEnabled}
                               disabled={!watchdogEnabled}
-                              onChange={(e) => setWatchdogSlEnabled(e.target.checked)}
+                              onChange={(e) => updateWatchdogSettings({ watchdogSlEnabled: e.target.checked })}
                               className="h-4 w-4 accent-rose-500 cursor-pointer rounded"
                             />
                             <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
@@ -868,6 +996,59 @@ export default function SettingsDesktop() {
                           When enabled, if LTP falls backwards by <span className="font-bold text-rose-400">{watchdogSlPoints} pts</span> below entry, Watchdog triggers an exit for that symbol.
                         </div>
                       </div>
+
+                      <div className="mt-6 mb-4" style={{ borderTop: "1px solid var(--theme-popup-field-border)" }} />
+
+                      <div className="flex items-baseline gap-2 mb-4">
+                        <span className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--theme-popup-text)" }}>SL Watch — AI Buffered Trigger</span>
+                        <span className="text-[11px]" style={{ color: "var(--theme-popup-label)" }}>Drop guard for BUYs fired from the AI buffer</span>
+                      </div>
+
+                      <div className="p-3 rounded-lg border border-white/5 space-y-3" style={{ background: "var(--theme-popup-bg)" }}>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-3">
+                            <span className="text-xs font-bold" style={{ color: "var(--theme-popup-text)", minWidth: "140px" }}>
+                              Buffer Watch
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <span className="text-xs font-bold text-rose-400">-</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={999}
+                                value={watchdogAiSlPoints}
+                                disabled={!watchdogEnabled}
+                                onChange={(e) => updateWatchdogSettings({ watchdogAiSlPoints: Math.max(0, Number(e.target.value) || 0) })}
+                                className="w-16 h-8 px-2 border rounded text-center text-sm font-semibold focus:outline-none"
+                                style={{ background: "var(--theme-popup-field-bg)", color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
+                              />
+                              <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>pts</span>
+                            </div>
+                          </div>
+
+                          <label className="flex items-center gap-2 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={watchdogAiSlEnabled}
+                              disabled={!watchdogEnabled}
+                              onChange={(e) => updateWatchdogSettings({ watchdogAiSlEnabled: e.target.checked })}
+                              className="h-4 w-4 accent-rose-500 cursor-pointer rounded"
+                            />
+                            <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                              Enable Buffer Watch
+                            </span>
+                          </label>
+                        </div>
+
+                        <div className="text-[11px] pt-2 border-t border-white/5" style={{ color: "var(--theme-popup-label)" }}>
+                          Applies only to BUYs fired from the AI buffer. Watchdog watches the entry candle and the next candle: quiet for the first 20s of each, then exits if LTP drops <span className="font-bold text-rose-400">{watchdogAiSlPoints} pts</span> below the buy price. Watch ends after 2 candles.
+                        </div>
+                      </div>
+
+                      <div className="mt-6 mb-0" style={{ borderTop: "1px solid var(--theme-popup-field-border)" }} />
+
+                      {/* Scalping Area */}
+                      <ScalpingWatchdogSection disabled={!watchdogEnabled} />
                     </>
                   )}
                   </>
@@ -992,70 +1173,8 @@ export default function SettingsDesktop() {
 
                 {aiGuardEnabled && (
                   <div className="space-y-6 pt-4 border-t border-black/5">
-                    {/* AI Provider */}
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <div className="relative flex items-center gap-1.5">
-                          <label style={labelStyle}>Provider</label>
-                          <button
-                            type="button"
-                            onClick={() => setIsProviderInfoOpen((prev) => !prev)}
-                            className="flex h-5 w-5 items-center justify-center rounded-full border text-gray-500 hover:text-gray-700"
-                            style={{ borderColor: "var(--theme-popup-field-border)" }}
-                            aria-label="AI Provider info"
-                          >
-                            <HelpCircle className="h-3 w-3" />
-                          </button>
-                          {isProviderInfoOpen && (
-                            <div
-                              data-tooltip
-                              className="absolute left-0 top-7 w-60 rounded-md p-2 shadow-lg"
-                              style={{ zIndex: 9, background: "rgba(0,0,0,0.8)", color: "#fff", fontSize: "11px", lineHeight: "18px" }}
-                            >
-                              Local V1/V2: free rule-based engines, no API key needed. Groq is free and fast. Claude Haiku is paid but offers strong reasoning quality.
-                            </div>
-                          )}
-                        </div>
-                        {aiProvider !== "local" && aiProvider !== "local_v2" && aiProvider !== "local_v3" && aiProvider !== "local_v4" && (
-                          <a
-                            href={aiProvider === "claude" ? "https://console.anthropic.com/settings/keys" : aiProvider === "aicredits" ? "https://aicredits.in/dashboard/keys" : aiProvider === "indos" ? "https://indos.tech/keys" : "https://console.groq.com/keys"}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-xs underline font-semibold"
-                            style={{ color: "var(--theme-accent-gold, var(--theme-popup-border))" }}
-                          >
-                            Get API key ↗
-                          </a>
-                        )}
-                      </div>
-                      <select
-                        value={aiProvider} onChange={(e) => {
-                          const p = e.target.value;
-                          const patch: { provider: string; model?: string } = { provider: p };
-                          const groqModels = ["openai/gpt-oss-120b"];
-                          const aicModels = ["deepseek/deepseek-chat", "openai/gpt-5-mini", "google/gemini-2.5-flash", "anthropic/claude-haiku-4.5"];
-                          const indosModels = ["gemini/gemini-3.5-flash-lite", "openrouter/meta-llama/llama-4-scout", "deepseek/deepseek-v4-flash"];
-                          if (p === "groq" && !groqModels.includes(aiModel)) patch.model = groqModels[0];
-                          if (p === "aicredits" && !aicModels.includes(aiModel)) patch.model = aicModels[0];
-                          if (p === "indos" && !indosModels.includes(aiModel)) patch.model = indosModels[0];
-                          updateAiSettings(patch);
-                        }}
-                        className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
-                        style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
-                      >
-                        <option value="local" style={{ background: "var(--theme-popup-bg)" }}>Dinkan V1 (Rule Engine)</option>
-                        <option value="local_v2" style={{ background: "var(--theme-popup-bg)" }}>Dinkan V2 (Choppy & Spike Guard)</option>
-                        <option value="local_v3" style={{ background: "var(--theme-popup-bg)" }}>Dinkan V3 (Swift Trend Sniper)</option>
-                        <option value="local_v4" style={{ background: "var(--theme-popup-bg)" }}>Dinkan V4 (Choppy Filter)</option>
-                        <option value="groq" style={{ background: "var(--theme-popup-bg)" }}>Groq (free)</option>
-                        <option value="aicredits" style={{ background: "var(--theme-popup-bg)" }}>AI Credits (paid, INR)</option>
-                        <option value="indos" style={{ background: "var(--theme-popup-bg)" }}>Indos (₹500 free credits)</option>
-                        <option value="claude" style={{ background: "var(--theme-popup-bg)" }}>Claude Haiku 3.5 (paid)</option>
-                      </select>
-                    </div>
-
                     {/* Primary AI Switches */}
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-black/5">
+                    <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 pt-4 border-t border-black/5">
                       <div className="flex items-center justify-start gap-3">
                         <label className="text-xs font-bold" style={{ color: "var(--theme-popup-text)" }}>Enable EntryGuard</label>
                         <button
@@ -1153,6 +1272,38 @@ export default function SettingsDesktop() {
                         </button>
                       </div>
                       <div className="flex items-center justify-start gap-3">
+                        <label className="text-xs font-bold" style={{ color: "var(--theme-popup-text)" }}>Consider Volume</label>
+                        <button
+                          type="button"
+                          onClick={() => updateAiSettings({ considerVolume: !aiConsiderVolume })}
+                          style={{
+                            width: 36,
+                            height: 20,
+                            borderRadius: 10,
+                            background: aiConsiderVolume ? "var(--theme-toggle-on, var(--theme-popup-border))" : "var(--theme-toggle-off, var(--theme-popup-field-border))",
+                            boxShadow: aiConsiderVolume ? "0 0 8px rgba(251, 191, 36, 0.4)" : "none",
+                            position: "relative",
+                            transition: "background 0.2s, box-shadow 0.2s",
+                            border: "none",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <span
+                            style={{
+                              position: "absolute",
+                              top: 2,
+                              left: aiConsiderVolume ? 19 : 2,
+                              width: 16,
+                              height: 16,
+                              borderRadius: "50%",
+                              background: "var(--theme-toggle-dot, #fff)",
+                              transition: "left 0.2s",
+                              boxShadow: "0 1px 3px rgba(0,0,0,0.25)",
+                            }}
+                          />
+                        </button>
+                      </div>
+                      <div className="flex items-center justify-start gap-3">
                         <label className="text-xs font-bold" style={{ color: "var(--theme-popup-text)" }}>Heikin-Ashi Smoothing</label>
                         <button
                           type="button"
@@ -1211,17 +1362,98 @@ export default function SettingsDesktop() {
                     )}
                   </div>
 
+                  {/* AI Provider */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <div className="relative flex items-center gap-1.5">
+                        <label style={labelStyle}>Provider</label>
+                        <button
+                          type="button"
+                          onClick={() => setIsProviderInfoOpen((prev) => !prev)}
+                          className="flex h-5 w-5 items-center justify-center rounded-full border text-gray-500 hover:text-gray-700"
+                          style={{ borderColor: "var(--theme-popup-field-border)" }}
+                          aria-label="AI Provider info"
+                        >
+                          <HelpCircle className="h-3 w-3" />
+                        </button>
+                        {isProviderInfoOpen && (
+                          <div
+                            data-tooltip
+                            className="absolute left-0 top-7 w-60 rounded-md p-2 shadow-lg"
+                            style={{ zIndex: 9, background: "rgba(0,0,0,0.8)", color: "#fff", fontSize: "11px", lineHeight: "18px" }}
+                          >
+                            Local V1/V2: free rule-based engines, no API key needed. Groq is free and fast. Claude Haiku is paid but offers strong reasoning quality.
+                          </div>
+                        )}
+                      </div>
+                      {aiProvider !== "local" && aiProvider !== "local_v2" && aiProvider !== "local_v3" && aiProvider !== "local_v4" && (
+                        <a
+                          href={aiProvider === "claude" ? "https://console.anthropic.com/settings/keys" : aiProvider === "aicredits" ? "https://aicredits.in/dashboard/keys" : aiProvider === "indos" ? "https://indos.tech/keys" : aiProvider === "sarvam" ? "https://indus.sarvam.ai" : "https://console.groq.com/keys"}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs underline font-semibold"
+                          style={{ color: "var(--theme-accent-gold, var(--theme-popup-border))" }}
+                        >
+                          Get API key ↗
+                        </a>
+                      )}
+                    </div>
+                    <select
+                      value={isLocalEngine ? "local" : aiProvider} onChange={(e) => {
+                        const p = e.target.value;
+                        const patch: { provider: string; model?: string } = { provider: p === "local" && isLocalEngine ? aiProvider : p };
+                        const groqModels = ["openai/gpt-oss-120b"];
+                        const aicModels = ["deepseek/deepseek-chat", "anthropic/claude-haiku-4.5"];
+                        const indosModels = ["gemini/gemini-3.5-flash-lite", "openrouter/meta-llama/llama-4-scout", "deepseek/deepseek-v4-flash"];
+                        const sarvamModels = ["sarvam-105b", "deepseekv4.1-flash-1017", "glm5.3-flash", "gemma4"];
+                        if (p === "groq" && !groqModels.includes(aiModel)) patch.model = groqModels[0];
+                        if (p === "aicredits" && !aicModels.includes(aiModel)) patch.model = aicModels[0];
+                        if (p === "indos" && !indosModels.includes(aiModel)) patch.model = indosModels[0];
+                        if (p === "sarvam" && !sarvamModels.includes(aiModel)) patch.model = sarvamModels[0];
+                        updateAiSettings(patch);
+                      }}
+                      className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
+                      style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
+                    >
+                      <option value="local" style={{ background: "var(--theme-popup-bg)" }}>Dinkan (Local)</option>
+                      <option value="groq" style={{ background: "var(--theme-popup-bg)" }}>Groq (free)</option>
+                      <option value="aicredits" style={{ background: "var(--theme-popup-bg)" }}>AI Credits (paid, INR)</option>
+                      <option value="indos" style={{ background: "var(--theme-popup-bg)" }}>Indos (₹500 free credits)</option>
+                      <option value="sarvam" style={{ background: "var(--theme-popup-bg)" }}>Sarvam (₹100 free credits)</option>
+                    </select>
+                  </div>
+
+                  {/* Dinkan Model dropdown */}
+                  {isLocalEngine && (
+                  <div className="pt-4">
+                    <label className="block mb-1" style={labelStyle}>Choose model</label>
+                    <select
+                      value={aiProvider} onChange={(e) => updateAiSettings({ provider: e.target.value })}
+                      className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
+                      style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
+                    >
+                      <option value="local" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Dinkan V1 (Rule Engine)</option>
+                      <option value="local_v2" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Dinkan V2 (Choppy & Spike Guard)</option>
+                      <option value="local_v3" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Dinkan V3 (Swift Trend Sniper)</option>
+                      <option value="local_v4" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Dinkan V4 (Choppy Filter)</option>
+                    </select>
+                  </div>
+                  )}
+
                   {/* Groq Model dropdown */}
                   {aiProvider === "groq" && (
                   <div className="pt-4">
                     <label className="block mb-1" style={labelStyle}>Groq Model</label>
-                    <select
-                      value={aiModel} onChange={(e) => updateAiSettings({ model: e.target.value })}
-                      className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
-                      style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
-                    >
-                      <option value="openai/gpt-oss-120b" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>GPT OSS 120B — highest quality (recommended)</option>
-                    </select>
+                    <div className="grid grid-cols-2 gap-3 items-center">
+                      <select
+                        value={aiModel} onChange={(e) => updateAiSettings({ model: e.target.value })}
+                        className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
+                        style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
+                      >
+                        <option value="openai/gpt-oss-120b" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>GPT OSS 120B — highest quality (recommended)</option>
+                      </select>
+                      <span className="text-xs font-bold leading-tight" style={{ color: "var(--theme-success, #16a34a)" }}>{modelCostNote(aiModel, aiProvider, aiThinkingLevel)}</span>
+                    </div>
                   </div>
                   )}
 
@@ -1229,16 +1461,17 @@ export default function SettingsDesktop() {
                   {aiProvider === "aicredits" && (
                   <div className="pt-4">
                     <label className="block mb-1" style={labelStyle}>AI Credits Model</label>
-                    <select
-                      value={aiModel} onChange={(e) => updateAiSettings({ model: e.target.value })}
-                      className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
-                      style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
-                    >
-                      <option value="deepseek/deepseek-chat" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>DeepSeek V3 — cheapest, recommended</option>
-                      <option value="openai/gpt-5-mini" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>GPT-5 Mini — low cost</option>
-                      <option value="google/gemini-2.5-flash" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Gemini 2.5 Flash</option>
-                      <option value="anthropic/claude-haiku-4.5" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Claude Haiku 4.5 — premium</option>
-                    </select>
+                    <div className="grid grid-cols-2 gap-3 items-center">
+                      <select
+                        value={aiModel} onChange={(e) => updateAiSettings({ model: e.target.value })}
+                        className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
+                        style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
+                      >
+                        <option value="deepseek/deepseek-chat" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>DeepSeek V3 — cheapest, recommended</option>
+                        <option value="anthropic/claude-haiku-4.5" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Claude Haiku 4.5 — premium</option>
+                      </select>
+                      <span className="text-xs font-bold leading-tight" style={{ color: "var(--theme-success, #16a34a)" }}>{modelCostNote(aiModel, aiProvider, aiThinkingLevel)}</span>
+                    </div>
                   </div>
                   )}
 
@@ -1246,16 +1479,53 @@ export default function SettingsDesktop() {
                   {aiProvider === "indos" && (
                   <div className="pt-4">
                     <label className="block mb-1" style={labelStyle}>Indos Model</label>
-                    <select
-                      value={aiModel} onChange={(e) => updateAiSettings({ model: e.target.value })}
-                      className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
-                      style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
-                    >
-                      
-                      <option value="gemini/gemini-3.5-flash-lite" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Gemini 3.5 Flash Lite — recommended</option>
-                      <option value="openrouter/meta-llama/llama-4-scout" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Llama 4 Scout — lowest price</option>
-                      <option value="deepseek/deepseek-v4-flash" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>DeepSeek V4 Flash — best quality</option>
-                    </select>
+                    <div className="grid grid-cols-2 gap-3 items-center">
+                      <select
+                        value={aiModel} onChange={(e) => updateAiSettings({ model: e.target.value })}
+                        className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
+                        style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
+                      >
+                        <option value="gemini/gemini-3.5-flash-lite" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Gemini 3.5 Flash Lite — recommended</option>
+                        <option value="openrouter/meta-llama/llama-4-scout" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Llama 4 Scout — lowest price</option>
+                        <option value="deepseek/deepseek-v4-flash" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>DeepSeek V4 Flash — best quality</option>
+                      </select>
+                      <span className="text-xs font-bold leading-tight" style={{ color: "var(--theme-success, #16a34a)" }}>{modelCostNote(aiModel, aiProvider, aiThinkingLevel)}</span>
+                    </div>
+                  </div>
+                  )}
+
+                  {/* Sarvam Model dropdown */}
+                  {aiProvider === "sarvam" && (
+                  <div className="pt-4">
+                    <label className="block mb-1" style={labelStyle}>Sarvam Model</label>
+                    <div className="grid grid-cols-2 gap-3 items-center">
+                      <select
+                        value={aiModel} onChange={(e) => updateAiSettings({ model: e.target.value })}
+                        className="w-full h-9 px-2 rounded-lg text-xs font-bold border border-black/10 bg-transparent"
+                        style={{ color: "var(--theme-popup-text)", borderColor: "var(--theme-popup-field-border)" }}
+                      >
+                        <option value="sarvam-105b" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Sarvam 105B — flagship, cheapest</option>
+                        <option value="deepseekv4.1-flash-1017" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>DeepSeek V4.1 Flash — open-weight</option>
+                        <option value="glm5.3-flash" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>GLM 5.3 Flash — always reasons</option>
+                        <option value="gemma4" style={{ background: "var(--theme-popup-bg)", color: "var(--theme-popup-text)" }}>Gemma 4 31B — vision capable</option>
+                      </select>
+                      <span className="text-xs font-bold leading-tight" style={{ color: "var(--theme-success, #16a34a)" }}>{modelCostNote(aiModel, aiProvider, aiThinkingLevel)}</span>
+                    </div>
+                    {/* Thinking level — sarvam models that support it */}
+                    {aiModel === "glm5.3-flash" ? (
+                      <p className="text-xs font-bold mt-2" style={{ color: "var(--theme-popup-label)" }}>This model always thinks (runs at low)</p>
+                    ) : (
+                      <div className="flex items-center gap-4 mt-2">
+                        <label className="flex items-center gap-1.5 text-xs font-bold cursor-pointer" style={{ color: "var(--theme-popup-text)" }}>
+                          <input type="radio" name="aiThinkingDesktop" checked={aiThinkingLevel !== "low"} onChange={() => updateAiSettings({ thinkingLevel: "off" })} />
+                          Thinking Off — cheapest
+                        </label>
+                        <label className="flex items-center gap-1.5 text-xs font-bold cursor-pointer" style={{ color: "var(--theme-popup-text)" }}>
+                          <input type="radio" name="aiThinkingDesktop" checked={aiThinkingLevel === "low"} onChange={() => updateAiSettings({ thinkingLevel: "low" })} />
+                          Thinking Low — better analysis
+                        </label>
+                      </div>
+                    )}
                   </div>
                   )}
 
@@ -1286,7 +1556,7 @@ export default function SettingsDesktop() {
                     <textarea
                       value={aiApiKey}
                       onChange={(e) => updateAiSettings({ apiKey: e.target.value })}
-                      placeholder={`Paste your ${aiProvider === "claude" ? "Claude" : aiProvider === "aicredits" ? "AI Credits" : aiProvider === "indos" ? "Indos" : "Groq"} API key(s) here — one per line`}
+                      placeholder={`Paste your ${aiProvider === "claude" ? "Claude" : aiProvider === "aicredits" ? "AI Credits" : aiProvider === "indos" ? "Indos" : aiProvider === "sarvam" ? "Sarvam" : "Groq"} API key(s) here — one per line`}
                       rows={3}
                       className="w-full px-3 py-2 rounded-lg text-xs resize-vertical"
                       style={{
