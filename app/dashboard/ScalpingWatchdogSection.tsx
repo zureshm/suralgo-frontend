@@ -942,7 +942,7 @@ export default function ScalpingWatchdogSection({
                 onChange={(e) => onToggleMacdFilter(e.target.checked)}
                 className="h-3 w-3 accent-sky-500 cursor-pointer align-middle"
               />{" "}
-              when on, setups need MACD(12,26,9) agreeing with direction — above signal for CE, below signal for PE — and no repeated crossovers in the last 6 candles (tangled = sideways = skip).
+              when on, setups need MACD(12,26,9) agreeing with direction — above signal for CE, below signal for PE — and no repeated crossovers in the last 6 candles on either the MACD lines or EMA5/EMA15 (tangled = sideways = skip).
             </div>
             <div>
               &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the setup candle&apos;s close. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{trendScalpSlPoints} pts</span> for {trendScalpSlHoldSec} seconds straight.
@@ -1119,7 +1119,7 @@ export default function ScalpingWatchdogSection({
                 onChange={(e) => onToggleMacdFilter(e.target.checked)}
                 className="h-3 w-3 accent-sky-500 cursor-pointer align-middle"
               />{" "}
-              when on, setups need MACD(12,26,9) agreeing with direction — above signal for CE, below signal for PE — and no repeated crossovers in the last 6 candles (tangled = sideways = skip).
+              when on, setups need MACD(12,26,9) agreeing with direction — above signal for CE, below signal for PE — and no repeated crossovers in the last 6 candles on either the MACD lines or EMA5/EMA15 (tangled = sideways = skip).
             </div>
             <div>
               &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the setup candle&apos;s close. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{trendJumpSlPoints} pts</span> for {trendJumpSlHoldSec} seconds straight.

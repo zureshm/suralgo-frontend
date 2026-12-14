@@ -4464,8 +4464,8 @@ function pivotZoneVetoReason(
 const MACD_FAST = 12;
 const MACD_SLOW = 26;
 const MACD_SIGNAL = 9;
-const MACD_TANGLE_LOOKBACK = 6; // candles scanned for line crossovers
-const MACD_TANGLE_MAX_FLIPS = 1; // more flips than this = sideways
+const SCALP_TANGLE_LOOKBACK = 6; // candles scanned for line crossovers
+const SCALP_TANGLE_MAX_FLIPS = 1; // more flips than this = sideways
 
 function macdVetoReason(dir: "CE" | "PE", completedCandles: { close: number }[]): string | null {
   const closes = completedCandles.map((c) => c.close);
@@ -4491,15 +4491,37 @@ function macdVetoReason(dir: "CE" | "PE", completedCandles: { close: number }[])
   }
 
   let flips = 0;
-  const start = Math.max(sigOff + 1, macdVals.length - MACD_TANGLE_LOOKBACK);
+  const start = Math.max(sigOff + 1, macdVals.length - SCALP_TANGLE_LOOKBACK);
   let prevDiff = macdVals[start - 1] - sigVals[start - 1 - sigOff];
   for (let j = start; j < macdVals.length; j++) {
     const diff = macdVals[j] - sigVals[j - sigOff];
     if ((diff > 0 && prevDiff < 0) || (diff < 0 && prevDiff > 0)) flips++;
     if (diff !== 0) prevDiff = diff;
   }
-  if (flips > MACD_TANGLE_MAX_FLIPS) {
-    return `MACD tangled — ${flips} line crossovers in last ${MACD_TANGLE_LOOKBACK} candles (sideways)`;
+  if (flips > SCALP_TANGLE_MAX_FLIPS) {
+    return `MACD tangled — ${flips} line crossovers in last ${SCALP_TANGLE_LOOKBACK} candles (sideways)`;
+  }
+  return null;
+}
+
+// Same sideways rule on the strategy EMAs: EMA5 crossing EMA15 back and forth
+// inside the lookback = the "trend" itself is weaving → skip either direction.
+// Computed on completed candles; insufficient data → inactive (no block).
+function emaTangleVetoReason(completedCandles: { close: number }[]): string | null {
+  const closes = completedCandles.map((c) => c.close);
+  const n = closes.length;
+  if (n < TREND_EMA_SLOW + SCALP_TANGLE_LOOKBACK + 1) return null;
+  const fast = calculateEMA(closes, TREND_EMA_FAST);
+  const slow = calculateEMA(closes, TREND_EMA_SLOW);
+  // diff at price index i = fast[i-(FAST-1)] − slow[i-(SLOW-1)]
+  let flips = 0;
+  for (let i = n - 1; i > n - 1 - SCALP_TANGLE_LOOKBACK; i--) {
+    const d0 = fast[i - (TREND_EMA_FAST - 1)] - slow[i - (TREND_EMA_SLOW - 1)];
+    const d1 = fast[i - 1 - (TREND_EMA_FAST - 1)] - slow[i - 1 - (TREND_EMA_SLOW - 1)];
+    if ((d0 > 0 && d1 < 0) || (d0 < 0 && d1 > 0)) flips++;
+  }
+  if (flips > SCALP_TANGLE_MAX_FLIPS) {
+    return `EMA${TREND_EMA_FAST}/EMA${TREND_EMA_SLOW} tangled — ${flips} crossovers in last ${SCALP_TANGLE_LOOKBACK} candles (sideways)`;
   }
   return null;
 }
@@ -4567,7 +4589,8 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
     if (setupBody >= trendScalpMinHealthyBody) {
       if (bullAlign && prevCandle.close < prevCandle.open) {
         const veto = pivotZoneVetoReason(prevCandle.high, "CE", completedCandles, candleTime)
-          || (scalpMacdFilterEnabled ? macdVetoReason("CE", completedCandles) : null);
+          || (scalpMacdFilterEnabled ? macdVetoReason("CE", completedCandles) : null)
+          || (scalpMacdFilterEnabled ? emaTangleVetoReason(completedCandles) : null);
         if (veto) {
           trendArmCE = null; // latest pullback owns the level — don't fall back to a stale one
           const skipLog = `TREND SCALP setup skipped — ${veto}`;
@@ -4589,7 +4612,8 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
       }
       if (bearAlign && prevCandle.close > prevCandle.open) {
         const veto = pivotZoneVetoReason(prevCandle.low, "PE", completedCandles, candleTime)
-          || (scalpMacdFilterEnabled ? macdVetoReason("PE", completedCandles) : null);
+          || (scalpMacdFilterEnabled ? macdVetoReason("PE", completedCandles) : null)
+          || (scalpMacdFilterEnabled ? emaTangleVetoReason(completedCandles) : null);
         if (veto) {
           trendArmPE = null; // latest pullback owns the level — don't fall back to a stale one
           const skipLog = `TREND SCALP setup skipped — ${veto}`;
@@ -4808,7 +4832,8 @@ function checkTrendJumpWatchdog(ltpMap: Record<string, number>) {
       const suffix = bullRun ? "CE" : "PE";
       const trigLevel = bullRun ? Math.max(c1.high, c2.high, c3.high) : Math.min(c1.low, c2.low, c3.low);
       const veto = pivotZoneVetoReason(trigLevel, suffix, completedCandles, candleTime)
-        || (scalpMacdFilterEnabled ? macdVetoReason(suffix, completedCandles) : null);
+        || (scalpMacdFilterEnabled ? macdVetoReason(suffix, completedCandles) : null)
+        || (scalpMacdFilterEnabled ? emaTangleVetoReason(completedCandles) : null);
       if (veto) {
         const skipLog = `TREND JUMP setup skipped — ${veto}`;
         console.log(`[trend-jump] ${skipLog}`);
