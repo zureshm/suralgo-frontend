@@ -455,6 +455,8 @@ export default function ScalpingWatchdogSection({
         </label>
       </div>
 
+      {scalpingEnabled && (
+      <>
       {/* ── Shared Scalp Settings — apply to every strategy below ── */}
       <div
         className="p-2.5 rounded-lg border flex flex-wrap items-center justify-between gap-3"
@@ -615,7 +617,7 @@ export default function ScalpingWatchdogSection({
 
       <div
         className="flex flex-col gap-3 pl-3 border-l-2"
-        style={{ borderColor: "rgba(16,185,129,0.25)" }}
+        style={{ borderColor: "rgba(16,185,129,0.25)", display: liveReversalEnabled ? undefined : "none" }}
       >
       {/* ── Scalping Parameters Card ── */}
       <div
@@ -797,7 +799,7 @@ export default function ScalpingWatchdogSection({
 
       <div
         className="flex flex-col gap-3 pl-3 border-l-2"
-        style={{ borderColor: "rgba(139,92,246,0.3)" }}
+        style={{ borderColor: "rgba(139,92,246,0.3)", display: trendScalpEnabled ? undefined : "none" }}
       >
         <div
           className="p-3 rounded-lg border space-y-3"
@@ -897,7 +899,7 @@ export default function ScalpingWatchdogSection({
               &bull; <span className="font-semibold text-violet-400">Setup:</span> When a counter-trend candle (body &ge; {trendScalpMinHealthyBody} pts) closes, its extreme becomes the break level &mdash; the red candle&apos;s high for CE, the green candle&apos;s low for PE.
             </div>
             <div>
-              &bull; <span className="font-semibold text-violet-400">Trigger:</span> During the live candle&apos;s first 5&ndash;45 seconds, price must break that level and hold it for <input
+              &bull; <span className="font-semibold text-violet-400">Trigger:</span> During the live candle&apos;s first 5&ndash;30 seconds, price must break that level by at least +5 pts and hold it for <input
                 type="number"
                 min={1}
                 max={60}
@@ -990,7 +992,7 @@ export default function ScalpingWatchdogSection({
 
       <div
         className="flex flex-col gap-3 pl-3 border-l-2"
-        style={{ borderColor: "rgba(249,115,22,0.35)" }}
+        style={{ borderColor: "rgba(249,115,22,0.35)", display: trendJumpEnabled ? undefined : "none" }}
       >
         <div
           className="p-3 rounded-lg border space-y-3"
@@ -1323,6 +1325,8 @@ export default function ScalpingWatchdogSection({
           </div>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 }

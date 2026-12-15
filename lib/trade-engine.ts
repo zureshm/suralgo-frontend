@@ -4534,7 +4534,8 @@ function emaTangleVetoReason(completedCandles: { close: number }[]): string | nu
 const TREND_EMA_FAST = 5;
 const TREND_EMA_SLOW = 15;
 const TREND_BREAK_MIN_SEC = 5;
-const TREND_BREAK_MAX_SEC = 45;
+const TREND_BREAK_MAX_SEC = 30;
+const TREND_BREAK_BUFFER_PTS = 5;
 
 function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
   if (!watchdogEnabled || !scalpingEnabled || !trendScalpEnabled) return;
@@ -4671,7 +4672,7 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
 
   // ── CE: uptrend resumption — break above the red setup candle's high ──
   if (trendArmCE && elapsedSec >= TREND_BREAK_MIN_SEC) {
-    if (niftyLtp > trendArmCE.level) {
+    if (niftyLtp >= trendArmCE.level + TREND_BREAK_BUFFER_PTS) {
       if (trendHoldStartCE == null && elapsedSec <= TREND_BREAK_MAX_SEC) {
         trendHoldStartCE = elapsedSec;
       }
@@ -4696,7 +4697,7 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
             continue;
           }
 
-          const logMsg = `WATCHDOG TREND SCALPING BUY (CE — NIFTY uptrend EMA${TREND_EMA_FAST} ${emaFast.toFixed(1)} > EMA${TREND_EMA_SLOW} ${emaSlow.toFixed(1)}; break above ${trendArmCE.level.toFixed(1)} held ${elapsedSec - trendHoldStartCE}s; premium +${(((optLtp / base) - 1) * 100).toFixed(1)}% off ₹${base.toFixed(1)}) at ₹${optLtp.toFixed(2)} at ${currentTime}`;
+          const logMsg = `WATCHDOG TREND SCALPING BUY (CE — NIFTY uptrend EMA${TREND_EMA_FAST} ${emaFast.toFixed(1)} > EMA${TREND_EMA_SLOW} ${emaSlow.toFixed(1)}; break +${TREND_BREAK_BUFFER_PTS} pts above ${trendArmCE.level.toFixed(1)} held ${elapsedSec - trendHoldStartCE}s; premium +${(((optLtp / base) - 1) * 100).toFixed(1)}% off ₹${base.toFixed(1)}) at ₹${optLtp.toFixed(2)} at ${currentTime}`;
           console.log(`[trend-scalp] Triggering BUY for ${t.symbol} — ${logMsg}`);
           if (waitingTrades.some((w) => w.symbol === t.symbol)) {
             activateWaitingTrade(t.symbol, String(optLtp), logMsg);
@@ -4710,13 +4711,13 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
         }
       }
     } else {
-      trendHoldStartCE = null; // fell back below the level — hold resets
+      trendHoldStartCE = null; // fell back below the buffered level — hold resets
     }
   }
 
   // ── PE: downtrend resumption — break below the green setup candle's low ──
   if (trendArmPE && elapsedSec >= TREND_BREAK_MIN_SEC) {
-    if (niftyLtp < trendArmPE.level) {
+    if (niftyLtp <= trendArmPE.level - TREND_BREAK_BUFFER_PTS) {
       if (trendHoldStartPE == null && elapsedSec <= TREND_BREAK_MAX_SEC) {
         trendHoldStartPE = elapsedSec;
       }
@@ -4741,7 +4742,7 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
             continue;
           }
 
-          const logMsg = `WATCHDOG TREND SCALPING BUY (PE — NIFTY downtrend EMA${TREND_EMA_FAST} ${emaFast.toFixed(1)} < EMA${TREND_EMA_SLOW} ${emaSlow.toFixed(1)}; break below ${trendArmPE.level.toFixed(1)} held ${elapsedSec - trendHoldStartPE}s; premium +${(((optLtp / base) - 1) * 100).toFixed(1)}% off ₹${base.toFixed(1)}) at ₹${optLtp.toFixed(2)} at ${currentTime}`;
+          const logMsg = `WATCHDOG TREND SCALPING BUY (PE — NIFTY downtrend EMA${TREND_EMA_FAST} ${emaFast.toFixed(1)} < EMA${TREND_EMA_SLOW} ${emaSlow.toFixed(1)}; break −${TREND_BREAK_BUFFER_PTS} pts below ${trendArmPE.level.toFixed(1)} held ${elapsedSec - trendHoldStartPE}s; premium +${(((optLtp / base) - 1) * 100).toFixed(1)}% off ₹${base.toFixed(1)}) at ₹${optLtp.toFixed(2)} at ${currentTime}`;
           console.log(`[trend-scalp] Triggering BUY for ${t.symbol} — ${logMsg}`);
           if (waitingTrades.some((w) => w.symbol === t.symbol)) {
             activateWaitingTrade(t.symbol, String(optLtp), logMsg);
@@ -4755,7 +4756,7 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
         }
       }
     } else {
-      trendHoldStartPE = null; // fell back above the level — hold resets
+      trendHoldStartPE = null; // fell back above the buffered level — hold resets
     }
   }
 }

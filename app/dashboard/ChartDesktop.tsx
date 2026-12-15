@@ -115,8 +115,11 @@ function IndicatorMenu({ label, enabledCount, children }: { label: string; enabl
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:2000";
 const NIFTY50_WS_URL = process.env.NEXT_PUBLIC_NIFTY50_WS_URL || API_BASE_URL.replace(/^http/, "ws") + "/ws/nifty50";
+// REST + history resolve off API_BASE_URL, not the WS URL — deployed setups
+// proxy the feed under /api while the WS path has its own route, so deriving
+// REST from the WS URL 404s (e.g. duckdns/api vs duckdns/ws).
 const NIFTY50_REST_URL = process.env.NEXT_PUBLIC_NIFTY50_REST_URL ||
-  NIFTY50_WS_URL.replace(/^ws/, "http").replace(/\/ws\/nifty50$/, "/nifty50-candles");
+  API_BASE_URL + "/nifty50-candles";
 const NIFTY50_HISTORY_URL = NIFTY50_REST_URL.replace(/\/nifty50-candles$/, "/nifty50-history");
 
 // Candle palettes — bound (index-signal) symbols render cyan/pink so the
