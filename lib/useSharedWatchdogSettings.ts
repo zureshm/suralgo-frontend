@@ -49,6 +49,13 @@ let sharedWatchdogSettings = {
   sumeshTriggerPts: 5,
   sumeshSlPoints: 8,
   sumeshSlHoldSec: 80,
+  sureshEnabled: false,
+  sureshMinBody: 20,
+  sureshTriggerPts: 5,
+  sureshHoldSec: 5,
+  sureshMaxSec: 30,
+  sureshSlPoints: 8,
+  sureshSlHoldSec: 80,
 };
 
 // Subscribers to changes
