@@ -155,6 +155,11 @@ export default function SettingsDesktop() {
   const trendJumpMinHealthyBody = watchdogSettings.trendJumpMinHealthyBody;
   const trendJumpSlPoints = watchdogSettings.trendJumpSlPoints;
   const trendJumpSlHoldSec = watchdogSettings.trendJumpSlHoldSec;
+  const sumeshEnabled = watchdogSettings.sumeshEnabled;
+  const sumeshMinBody = watchdogSettings.sumeshMinBody;
+  const sumeshTriggerPts = watchdogSettings.sumeshTriggerPts;
+  const sumeshSlPoints = watchdogSettings.sumeshSlPoints;
+  const sumeshSlHoldSec = watchdogSettings.sumeshSlHoldSec;
 
   const [watchdogTab, setWatchdogTab] = useState<"profit" | "negative">("profit");
   const watchdogLoadedRef = useRef(false);
@@ -258,7 +263,7 @@ export default function SettingsDesktop() {
             trendScalpHoldSec: typeof data.trendScalpHoldSec === "number" ? data.trendScalpHoldSec : 10,
             liveReversalMinHealthyBody: typeof data.liveReversalMinHealthyBody === "number" ? data.liveReversalMinHealthyBody : 10,
             liveReversalSlPoints: typeof data.liveReversalSlPoints === "number" ? data.liveReversalSlPoints : 8,
-            liveReversalSlHoldSec: typeof data.liveReversalSlHoldSec === "number" ? data.liveReversalSlHoldSec : 10,
+            liveReversalSlHoldSec: typeof data.liveReversalSlHoldSec === "number" ? data.liveReversalSlHoldSec : 80,
             liveReversalRoomMin: typeof data.liveReversalRoomMin === "number" ? data.liveReversalRoomMin : 30,
             liveReversalRoomPts: typeof data.liveReversalRoomPts === "number" ? data.liveReversalRoomPts : 40,
             pivotZoneWidthAtr: typeof data.pivotZoneWidthAtr === "number" ? data.pivotZoneWidthAtr : 0.3,
@@ -266,11 +271,16 @@ export default function SettingsDesktop() {
             scalpMacdFilter: typeof data.scalpMacdFilter === "boolean" ? data.scalpMacdFilter : true,
             trendScalpMinHealthyBody: typeof data.trendScalpMinHealthyBody === "number" ? data.trendScalpMinHealthyBody : 10,
             trendScalpSlPoints: typeof data.trendScalpSlPoints === "number" ? data.trendScalpSlPoints : 8,
-            trendScalpSlHoldSec: typeof data.trendScalpSlHoldSec === "number" ? data.trendScalpSlHoldSec : 10,
+            trendScalpSlHoldSec: typeof data.trendScalpSlHoldSec === "number" ? data.trendScalpSlHoldSec : 80,
             trendJumpEnabled: Boolean(data.trendJumpEnabled),
             trendJumpMinHealthyBody: typeof data.trendJumpMinHealthyBody === "number" ? data.trendJumpMinHealthyBody : 10,
             trendJumpSlPoints: typeof data.trendJumpSlPoints === "number" ? data.trendJumpSlPoints : 8,
-            trendJumpSlHoldSec: typeof data.trendJumpSlHoldSec === "number" ? data.trendJumpSlHoldSec : 10,
+            trendJumpSlHoldSec: typeof data.trendJumpSlHoldSec === "number" ? data.trendJumpSlHoldSec : 80,
+            sumeshEnabled: Boolean(data.sumeshEnabled),
+            sumeshMinBody: typeof data.sumeshMinBody === "number" ? data.sumeshMinBody : 20,
+            sumeshTriggerPts: typeof data.sumeshTriggerPts === "number" ? data.sumeshTriggerPts : 5,
+            sumeshSlPoints: typeof data.sumeshSlPoints === "number" ? data.sumeshSlPoints : 8,
+            sumeshSlHoldSec: typeof data.sumeshSlHoldSec === "number" ? data.sumeshSlHoldSec : 80,
           });
           watchdogLoadedRef.current = true;
         }
@@ -482,6 +492,11 @@ export default function SettingsDesktop() {
           trendJumpMinHealthyBody,
           trendJumpSlPoints,
           trendJumpSlHoldSec,
+          sumeshEnabled,
+          sumeshMinBody,
+          sumeshTriggerPts,
+          sumeshSlPoints,
+          sumeshSlHoldSec,
         }),
       }).catch((err) => console.error("Failed to save watchdog settings:", err));
     }, 400);
@@ -520,6 +535,11 @@ export default function SettingsDesktop() {
     trendJumpMinHealthyBody,
     trendJumpSlPoints,
     trendJumpSlHoldSec,
+    sumeshEnabled,
+    sumeshMinBody,
+    sumeshTriggerPts,
+    sumeshSlPoints,
+    sumeshSlHoldSec,
   ]);
 
   // Test API key when it changes (or provider changes)

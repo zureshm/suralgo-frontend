@@ -109,6 +109,11 @@ export default function ScalpingWatchdogSection({
   const trendJumpMinHealthyBody = scalpSettings.trendJumpMinHealthyBody;
   const trendJumpSlPoints = scalpSettings.trendJumpSlPoints;
   const trendJumpSlHoldSec = scalpSettings.trendJumpSlHoldSec;
+  const sumeshEnabled = scalpSettings.sumeshEnabled;
+  const sumeshMinBody = scalpSettings.sumeshMinBody;
+  const sumeshTriggerPts = scalpSettings.sumeshTriggerPts;
+  const sumeshSlPoints = scalpSettings.sumeshSlPoints;
+  const sumeshSlHoldSec = scalpSettings.sumeshSlHoldSec;
 
   const onToggleScalping = (val: boolean) => updateScalpSettings({ scalpingEnabled: val });
   const onChangeTargetPoints = (val: number) => updateScalpSettings({ scalpingTargetPoints: val });
@@ -133,6 +138,11 @@ export default function ScalpingWatchdogSection({
   const onChangeJumpMinHealthyBody = (val: number) => updateScalpSettings({ trendJumpMinHealthyBody: val });
   const onChangeJumpSlPoints = (val: number) => updateScalpSettings({ trendJumpSlPoints: val });
   const onChangeJumpSlHoldSec = (val: number) => updateScalpSettings({ trendJumpSlHoldSec: val });
+  const onToggleSumesh = (val: boolean) => updateScalpSettings({ sumeshEnabled: val });
+  const onChangeSumeshMinBody = (val: number) => updateScalpSettings({ sumeshMinBody: val });
+  const onChangeSumeshTriggerPts = (val: number) => updateScalpSettings({ sumeshTriggerPts: val });
+  const onChangeSumeshSlPoints = (val: number) => updateScalpSettings({ sumeshSlPoints: val });
+  const onChangeSumeshSlHoldSec = (val: number) => updateScalpSettings({ sumeshSlHoldSec: val });
   const onToggleSymbol = (symbol: string, enabled: boolean) => {
     updateScalpSettings({
       scalpingSymbols: { ...scalpingSymbols, [symbol]: enabled },
@@ -692,7 +702,7 @@ export default function ScalpingWatchdogSection({
                 max={60}
                 value={liveReversalSlHoldSec}
                 disabled={disabled || !scalpingEnabled || !liveReversalEnabled}
-                onChange={(e) => onChangeLiveSlHoldSec(Math.max(1, Math.round(Number(e.target.value) || 10)))}
+                onChange={(e) => onChangeLiveSlHoldSec(Math.max(1, Math.round(Number(e.target.value) || 80)))}
                 className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
                 style={{
                   background: "var(--theme-popup-field-bg)",
@@ -873,7 +883,7 @@ export default function ScalpingWatchdogSection({
                   max={60}
                   value={trendScalpSlHoldSec}
                   disabled={disabled || !scalpingEnabled || !trendScalpEnabled}
-                  onChange={(e) => onChangeTrendSlHoldSec(Math.max(1, Math.round(Number(e.target.value) || 10)))}
+                  onChange={(e) => onChangeTrendSlHoldSec(Math.max(1, Math.round(Number(e.target.value) || 80)))}
                   className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
                   style={{
                     background: "var(--theme-popup-field-bg)",
@@ -1066,7 +1076,7 @@ export default function ScalpingWatchdogSection({
                   max={60}
                   value={trendJumpSlHoldSec}
                   disabled={disabled || !scalpingEnabled || !trendJumpEnabled}
-                  onChange={(e) => onChangeJumpSlHoldSec(Math.max(1, Math.round(Number(e.target.value) || 10)))}
+                  onChange={(e) => onChangeJumpSlHoldSec(Math.max(1, Math.round(Number(e.target.value) || 80)))}
                   className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
                   style={{
                     background: "var(--theme-popup-field-bg)",
@@ -1125,6 +1135,161 @@ export default function ScalpingWatchdogSection({
             </div>
             <div>
               &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the setup candle&apos;s close. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{trendJumpSlPoints} pts</span> for {trendJumpSlHoldSec} seconds straight.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Strategy: Sumesh Scalp ── */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-400">
+            Sumesh Scalp
+          </span>
+          <span className="text-[10px]" style={{ color: "var(--theme-popup-label)" }}>
+            2× strong-body 5-min candles momentum on NIFTY 50
+          </span>
+        </div>
+        <label className="flex items-center gap-2 cursor-pointer select-none">
+          <span className="text-[10px] font-semibold" style={{ color: sumeshEnabled ? "#22d3ee" : "var(--theme-popup-label)" }}>
+            {sumeshEnabled ? "On" : "Off"}
+          </span>
+          <button
+            type="button"
+            disabled={disabled || !scalpingEnabled}
+            onClick={() => onToggleSumesh(!sumeshEnabled)}
+            className="w-8 h-4 rounded-full p-0.5 transition-colors relative"
+            style={{
+              background: sumeshEnabled
+                ? "#06b6d4"
+                : "var(--theme-toggle-off, var(--theme-popup-field-border))",
+              cursor: disabled || !scalpingEnabled ? "not-allowed" : "pointer",
+              opacity: disabled || !scalpingEnabled ? 0.5 : 1,
+            }}
+          >
+            <div
+              className="w-3 h-3 rounded-full bg-white transition-transform"
+              style={{
+                transform: sumeshEnabled ? "translateX(16px)" : "translateX(0px)",
+              }}
+            />
+          </button>
+        </label>
+      </div>
+
+      <div
+        className="flex flex-col gap-3 pl-3 border-l-2"
+        style={{ borderColor: "rgba(34,211,238,0.35)", display: sumeshEnabled ? undefined : "none" }}
+      >
+        <div
+          className="p-3 rounded-lg border space-y-3"
+          style={{
+            background: "var(--theme-popup-bg)",
+            borderColor: "var(--theme-popup-field-border)",
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-4">
+            {/* Min Candle Body — Sumesh */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                Candle Body:
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={1}
+                  max={999}
+                  value={sumeshMinBody}
+                  disabled={disabled || !scalpingEnabled || !sumeshEnabled}
+                  onChange={(e) => onChangeSumeshMinBody(Math.max(1, Number(e.target.value) || 20))}
+                  className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  Nifty pts
+                </span>
+              </div>
+            </div>
+
+            {/* Scalp SL — Sumesh */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                SL:
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  max={999}
+                  value={sumeshSlPoints}
+                  disabled={disabled || !scalpingEnabled || !sumeshEnabled}
+                  onChange={(e) => onChangeSumeshSlPoints(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  pts
+                </span>
+              </div>
+            </div>
+
+            {/* SL hold — Sumesh */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                SL Hold:
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={1}
+                  max={600}
+                  value={sumeshSlHoldSec}
+                  disabled={disabled || !scalpingEnabled || !sumeshEnabled}
+                  onChange={(e) => onChangeSumeshSlHoldSec(Math.max(1, Math.round(Number(e.target.value) || 80)))}
+                  className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  sec
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="text-[11px] space-y-1.5" style={{ color: "var(--theme-popup-label)" }}>
+            <div>
+              &bull; <span className="font-semibold text-cyan-400">Setup:</span> on NIFTY 50 <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>5-min</span> candles — two consecutive candles in the same direction, each with a body of <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>{sumeshMinBody}+ pts</span>. Two greens → CE momentum; two reds → PE momentum.
+            </div>
+            <div>
+              &bull; <span className="font-semibold text-cyan-400">Trigger:</span> during the next (live) 5-min candle, once NIFTY runs +<input
+                type="number"
+                min={0}
+                max={999}
+                value={sumeshTriggerPts}
+                disabled={disabled || !scalpingEnabled || !sumeshEnabled}
+                onChange={(e) => onChangeSumeshTriggerPts(Math.max(0, Number(e.target.value) || 5))}
+                className="w-10 h-5 px-1 border rounded text-center text-[11px] font-bold focus:outline-none align-middle"
+                style={{
+                  background: "var(--theme-popup-field-bg)",
+                  color: "var(--theme-popup-text)",
+                  borderColor: "var(--theme-popup-field-border)",
+                }}
+              />{" "}pts past that candle&apos;s open in the same direction → BUY. Fires once per 5-min candle; a continuing run re-arms on each new candle.
+            </div>
+            <div>
+              &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the live candle&apos;s open. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{sumeshSlPoints} pts</span> for {sumeshSlHoldSec} seconds straight.
             </div>
           </div>
         </div>

@@ -31,7 +31,7 @@ let sharedWatchdogSettings = {
   trendScalpHoldSec: 10,
   liveReversalMinHealthyBody: 10,
   liveReversalSlPoints: 8,
-  liveReversalSlHoldSec: 10,
+  liveReversalSlHoldSec: 80,
   liveReversalRoomMin: 30,
   liveReversalRoomPts: 40,
   pivotZoneWidthAtr: 0.3,
@@ -39,11 +39,16 @@ let sharedWatchdogSettings = {
   scalpMacdFilter: true,
   trendScalpMinHealthyBody: 10,
   trendScalpSlPoints: 8,
-  trendScalpSlHoldSec: 10,
+  trendScalpSlHoldSec: 80,
   trendJumpEnabled: false,
   trendJumpMinHealthyBody: 10,
   trendJumpSlPoints: 8,
-  trendJumpSlHoldSec: 10,
+  trendJumpSlHoldSec: 80,
+  sumeshEnabled: false,
+  sumeshMinBody: 20,
+  sumeshTriggerPts: 5,
+  sumeshSlPoints: 8,
+  sumeshSlHoldSec: 80,
 };
 
 // Subscribers to changes

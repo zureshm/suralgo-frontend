@@ -169,6 +169,19 @@ function attachCtrlWheelZoom(chart: IChartApi, container: HTMLDivElement) {
   container.addEventListener("contextmenu", onContextMenu);
 }
 
+function attachCandleTooltip(chart: IChartApi, series: ISeriesApi<"Candlestick">, container: HTMLDivElement) {
+  chart.subscribeCrosshairMove((param) => {
+    const d = param.seriesData?.get(series) as { open: number; high: number; low: number; close: number } | undefined;
+    if (!param.time || !d) {
+      container.removeAttribute("title");
+      return;
+    }
+    const height = d.high - d.low;
+    const body = Math.abs(d.close - d.open);
+    container.title = `O ${d.open.toFixed(2)}  H ${d.high.toFixed(2)}  L ${d.low.toFixed(2)}  C ${d.close.toFixed(2)} | Height ${height.toFixed(1)} | Body ${body.toFixed(1)}`;
+  });
+}
+
 export default function ChartDesktop() {
   const { activeTrades, waitingTrades, niftySignalBindings } = useTradeStore();
   const [symbolCandles, setSymbolCandles] = useState<SymbolCandles>({});
@@ -1473,6 +1486,8 @@ export default function ChartDesktop() {
 
       series.priceScale().applyOptions({ scaleMargins: { top: 0.05, bottom: 0.08 } });
 
+      attachCandleTooltip(chart, series, container);
+
       const ema1Line = chart.addSeries(LineSeries, { color: ema1Color, lineWidth: 1 });
       const ema2Line = chart.addSeries(LineSeries, { color: ema2Color, lineWidth: 1 });
       const se1Line = chart.addSeries(LineSeries, { color: "#1d4ed8", lineWidth: 2 });
@@ -1798,6 +1813,8 @@ export default function ChartDesktop() {
           niftySignalBindings[symbol] ? FAKE_CANDLE_COLORS : REAL_CANDLE_COLORS);
 
         main.priceScale().applyOptions({ scaleMargins: { top: 0.05, bottom: 0.08 } });
+
+        attachCandleTooltip(chart, main, container);
 
         const ema1Line = chart.addSeries(LineSeries, { color: sEma1Color, lineWidth: 1 });
         const ema2Line = chart.addSeries(LineSeries, { color: sEma2Color, lineWidth: 1 });
