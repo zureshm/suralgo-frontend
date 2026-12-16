@@ -1,7 +1,7 @@
 export function isBuyLog(line: string): boolean {
   if (/skipped|blocked|waiting|deferred/i.test(line)) return false;
   return (
-    /WATCHDOG (?:(?:REVERSAL|TREND|JUMPING) )?SCALPING BUY/i.test(line) ||
+    /WATCHDOG (?:(?:REVERSAL|TREND|JUMPING|SUMESH|SURESH) )?SCALPING BUY/i.test(line) ||
     /(?:FORCE BUY|BOOMBUY|RE-?ENTRY|REENTER|AUTO TRIGGER BUY|BUY)[^₹\n]*(?:triggered for|fired from buffer|at) ₹/i.test(line)
   );
 }
