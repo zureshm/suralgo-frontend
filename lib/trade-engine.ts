@@ -88,6 +88,7 @@ let activeBrokerUrl: string = ANGELONE_EXECUTION_URL;
 export function setActiveBrokerUrl(url: string) {
   activeBrokerUrl = url;
   console.log(`[trade-engine] Active broker URL set to: ${url}`);
+  if (url === ANGELONE_EXECUTION_URL) loadAngelContracts();
 }
 
 export function getActiveBrokerUrl(): string {
@@ -103,6 +104,7 @@ async function detectActiveBroker() {
       if (data.isLoggedIn) {
         activeBrokerUrl = url;
         console.log(`[trade-engine] Detected active broker: ${label} at ${url}`);
+        if (url === ANGELONE_EXECUTION_URL) loadAngelContracts();
         return;
       }
     } catch {
@@ -186,19 +188,107 @@ function getExchangeForSymbol(symbol: string): string {
   return symbol && symbol.startsWith("SENSEX") ? "BFO" : "NFO";
 }
 
+// Flattrade's BFO resolver only understands its native NorenAPI SENSEX format
+// (SENSEX26D1882000CE). An Angel wire symbol (SENSEX18DEC2682000CE) makes its
+// strike regex grab the merged "yy"+"strike" digits → never resolves → order
+// rejected. Convert Angel → NorenAPI weekly format here; Angel/Zerodha paths
+// keep the wire symbol untouched.
+const FLATTRADE_MONTH_CODES: Record<string, string> = {
+  JAN: "1", FEB: "2", MAR: "3", APR: "4", MAY: "5", JUN: "6",
+  JUL: "7", AUG: "8", SEP: "9", OCT: "O", NOV: "N", DEC: "D",
+};
+
+function toFlattradeSymbol(symbol: string): string {
+  const m = symbol.match(/^(SENSEX)(\d{2})([A-Z]{3})(\d{2})(\d+)(CE|PE)$/);
+  if (!m) return symbol;
+  const [, name, dd, mmm, yy, strike, opt] = m;
+  const monthCode = FLATTRADE_MONTH_CODES[mmm];
+  if (!monthCode) return symbol;
+  // Last expiry of the month is the monthly contract → SENSEX26DEC82000CE;
+  // every other expiry is weekly → SENSEX26D1882000CE.
+  const monthIdx = Object.keys(FLATTRADE_MONTH_CODES).indexOf(mmm);
+  const expiry = new Date(2000 + Number(yy), monthIdx, Number(dd));
+  const weekLater = new Date(expiry.getFullYear(), expiry.getMonth(), expiry.getDate() + 7);
+  const isMonthly = weekLater.getMonth() !== expiry.getMonth();
+  return isMonthly
+    ? `${name}${yy}${mmm}${strike}${opt}`
+    : `${name}${yy}${monthCode}${dd}${strike}${opt}`;
+}
+
+// Angel orders need Angel's own contract name + symboltoken. Angel's execution
+// server looks the token up from whatever feed runs on :2000 — with the
+// Zerodha feed that returns a Kite token (wrong instrument). Resolve both from
+// Angel's public scrip master here instead, keyed by the wire symbol
+// (NAME + DD + MMM + YY + strike + CE/PE). Strikes in the file are ×100.
+const ANGEL_SCRIP_MASTER_URL = "https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json";
+const ANGEL_CONTRACTS_TTL_MS = 6 * 60 * 60 * 1000;
+let angelContracts: Record<string, { symbol: string; token: string }> | null = null;
+let angelContractsLoadedAt = 0;
+let angelContractsLoading: Promise<void> | null = null;
+
+function loadAngelContracts(): Promise<void> {
+  if (angelContracts && Date.now() - angelContractsLoadedAt < ANGEL_CONTRACTS_TTL_MS) return Promise.resolve();
+  if (angelContractsLoading) return angelContractsLoading;
+  angelContractsLoading = (async () => {
+    try {
+      const res = await fetch(ANGEL_SCRIP_MASTER_URL);
+      const rows: { token?: string; symbol?: string; name?: string; expiry?: string; strike?: string; instrumenttype?: string; exch_seg?: string }[] = await res.json();
+      const map: Record<string, { symbol: string; token: string }> = {};
+      for (const r of rows) {
+        if (r.instrumenttype !== "OPTIDX") continue;
+        if (!((r.exch_seg === "NFO" && r.name === "NIFTY") || (r.exch_seg === "BFO" && r.name === "SENSEX"))) continue;
+        const exp = /^(\d{2})([A-Z]{3})\d{2}(\d{2})$/.exec(String(r.expiry || ""));
+        const opt = /(CE|PE)$/.exec(String(r.symbol || ""));
+        const strike = Math.round(parseFloat(String(r.strike)) / 100);
+        if (!exp || !opt || !r.token || !r.symbol || !Number.isFinite(strike)) continue;
+        map[`${r.name}${exp[1]}${exp[2]}${exp[3]}${strike}${opt[1]}`] = { symbol: r.symbol, token: String(r.token) };
+      }
+      angelContracts = map;
+      angelContractsLoadedAt = Date.now();
+      console.log(`[trade-engine] Angel scrip master loaded — ${Object.keys(map).length} NIFTY/SENSEX option contracts`);
+    } catch (e) {
+      console.error("[trade-engine] Angel scrip master load failed:", e instanceof Error ? e.message : e);
+    } finally {
+      angelContractsLoading = null;
+    }
+  })();
+  return angelContractsLoading;
+}
+
+async function resolveAngelContract(symbol: string): Promise<{ symbol: string; token: string } | null> {
+  await loadAngelContracts();
+  return angelContracts?.[symbol] ?? null;
+}
+
 // Send real broker order to trade-execution backend (fire-and-forget)
 function sendBrokerOrder(symbol: string, qty: number, side: "BUY" | "SELL") {
+  const brokerUrl = activeBrokerUrl;
   const exchange = getExchangeForSymbol(symbol);
-  const endpoint = side === "BUY" ? "/orders/place" : "/orders/exit";
-  const body = side === "BUY"
-    ? { symbol, qty, side: "BUY", orderType: "MARKET", productType: "INTRADAY", exchange }
-    : { symbol, qty, side: "BUY", exchange }; // exit a BUY position
 
-  fetch(`${activeBrokerUrl}${endpoint}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  })
+  const buildRequest = async (): Promise<{ endpoint: string; body: Record<string, unknown> }> => {
+    if (brokerUrl === ANGELONE_EXECUTION_URL) {
+      const angel = await resolveAngelContract(symbol);
+      if (angel) {
+        // /orders/exit on Angel drops symbolToken, so exits go through
+        // /orders/place as a SELL carrying the resolved token.
+        return {
+          endpoint: "/orders/place",
+          body: { symbol: angel.symbol, symbolToken: angel.token, qty, side, orderType: "MARKET", productType: "INTRADAY", exchange },
+        };
+      }
+    }
+    const orderSymbol = brokerUrl === FLATTRADE_EXECUTION_URL ? toFlattradeSymbol(symbol) : symbol;
+    return side === "BUY"
+      ? { endpoint: "/orders/place", body: { symbol: orderSymbol, qty, side: "BUY", orderType: "MARKET", productType: "INTRADAY", exchange } }
+      : { endpoint: "/orders/exit", body: { symbol: orderSymbol, qty, side: "BUY", exchange } }; // exit a BUY position
+  };
+
+  buildRequest()
+    .then(({ endpoint, body }) => fetch(`${brokerUrl}${endpoint}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }))
     .then(async (res) => {
       const data = await res.json().catch(() => ({}));
       if (data.success) {
