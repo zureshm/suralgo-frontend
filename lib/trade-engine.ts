@@ -5315,12 +5315,20 @@ function checkSumeshScalpWatchdog(ltpMap: Record<string, number>) {
 
 // ─── Suresh Scalp Engine ───
 // Pivot-break momentum on 5-min NIFTY candles: a completed 5-min candle whose
-// body (≥ sureshMinBody pts) crosses a daily pivot level (P/R1/R2/R3/S1/S2/S3)
-// arms the next 5-min candle. During that live candle, once NIFTY runs
-// sureshTriggerPts past the candle's open in the same direction, holds it for
-// sureshHoldSec seconds, and the break started within the first sureshMaxSec
-// seconds → BUY (CE on upward cross, PE on downward cross). Once per 5-min
-// candle; option confirms via premium % off the candle-open baseline.
+// body (≥ sureshMinBody pts) crosses a daily pivot level (P/R1/R2/R3/S1/S2/S3).
+//   Strong cross — ≥75% of the body lies beyond the level → arms the next
+//     5-min candle immediately.
+//   Weak cross — <75% beyond → the next candle decides:
+//     · same direction, body fully beyond the level → arms the candle after.
+//     · opposite direction but body fully beyond → waits once more; a same-
+//       direction candle then arms the following candle.
+//     · body not beyond the level, or a doji, or the re-confirmation candle
+//       fails → setup cancelled.
+// During an armed live candle, once NIFTY runs sureshTriggerPts past the
+// candle's open in the same direction, holds it for sureshHoldSec seconds, and
+// the break started within the first sureshMaxSec seconds → BUY (CE on upward
+// cross, PE on downward cross). Once per 5-min candle; option confirms via
+// premium % off the candle-open baseline.
 type SureshArm = {
   side: "CE" | "PE";
   bucketTime: string;
@@ -5331,7 +5339,9 @@ type SureshArm = {
   setupBody: number;
   baseline: Record<string, number>;
 };
+type SureshPending = { side: "CE" | "PE"; levelName: string; levelPrice: number; setupBody: number; stage: 1 | 2 };
 let sureshArm: SureshArm | null = null;
+let sureshPending: SureshPending | null = null;
 let sureshHoldStart: number | null = null;
 let lastSureshSeenBucket = "";
 let lastSureshFiredBucket = "";
@@ -5394,20 +5404,72 @@ function checkSureshScalpWatchdog(ltpMap: Record<string, number>) {
       if (crossed) side = "PE";
     }
 
-    if (side && crossed) {
-      const trigLevel = side === "CE" ? liveOpen + sureshTriggerPts : liveOpen - sureshTriggerPts;
+    const armFor = (s: "CE" | "PE", levelName: string, levelPrice: number, setupBody: number, confirmClose: number | null) => {
+      const trigLevel = s === "CE" ? liveOpen + sureshTriggerPts : liveOpen - sureshTriggerPts;
       const baseline: Record<string, number> = {};
       for (const t of watchList) {
-        if (!t.symbol.endsWith(side)) continue;
+        if (!t.symbol.endsWith(s)) continue;
         const p = ltpMap[t.symbol];
         if (Number.isFinite(p) && p > 0) baseline[t.symbol] = p;
       }
-      sureshArm = { side, bucketTime: bucketKey, open: liveOpen, trigLevel, levelName: crossed.name, levelPrice: crossed.price, setupBody: Math.abs(body), baseline };
-      const armLog = `SURESH SCALP armed (${side}) — 5-min candle body ${Math.abs(body).toFixed(1)} pts crossed ${crossed.name} ${crossed.price.toFixed(1)}; trigger = ${side === "CE" ? "+" : "−"}${sureshTriggerPts} off open ${liveOpen.toFixed(1)} → ${trigLevel.toFixed(1)}, held ${sureshHoldSec}s within first ${sureshMaxSec}s`;
+      sureshArm = { side: s, bucketTime: bucketKey, open: liveOpen, trigLevel, levelName, levelPrice, setupBody, baseline };
+      const armLog = confirmClose != null
+        ? `SURESH SCALP armed (${s}) — weak ${levelName} ${levelPrice.toFixed(1)} cross (body ${setupBody.toFixed(1)} pts, majority ${s === "CE" ? "below" : "above"}) confirmed by next candle close ${confirmClose.toFixed(1)}; trigger = ${s === "CE" ? "+" : "−"}${sureshTriggerPts} off open ${liveOpen.toFixed(1)} → ${trigLevel.toFixed(1)}, held ${sureshHoldSec}s within first ${sureshMaxSec}s`
+        : `SURESH SCALP armed (${s}) — 5-min candle body ${setupBody.toFixed(1)} pts crossed ${levelName} ${levelPrice.toFixed(1)}; trigger = ${s === "CE" ? "+" : "−"}${sureshTriggerPts} off open ${liveOpen.toFixed(1)} → ${trigLevel.toFixed(1)}, held ${sureshHoldSec}s within first ${sureshMaxSec}s`;
       console.log(`[suresh-scalp] ${armLog}`);
       for (const t of watchList) {
-        if (!t.symbol.endsWith(side)) continue;
+        if (!t.symbol.endsWith(s)) continue;
         logSym(t.symbol, armLog);
+      }
+    };
+
+    if (side && crossed) {
+      // Strong cross: ≥75% of the body beyond the level → arm next candle.
+      // Weak cross: defer to the confirmation candle(s).
+      const bodyLen = Math.abs(body);
+      const beyond = side === "CE" ? c1.close - crossed.price : crossed.price - c1.close;
+      const strong = beyond / bodyLen >= 0.75;
+      if (strong) {
+        sureshPending = null;
+        armFor(side, crossed.name, crossed.price, bodyLen, null);
+      } else {
+        sureshPending = { side, levelName: crossed.name, levelPrice: crossed.price, setupBody: bodyLen, stage: 1 };
+        const waitLog = `SURESH SCALP watching (${side}) — body ${bodyLen.toFixed(1)} pts crossed ${crossed.name} ${crossed.price.toFixed(1)} but <75% of body beyond; needs next candle ${side === "CE" ? "green" : "red"} with body fully ${side === "CE" ? "above" : "below"} ${crossed.price.toFixed(1)}`;
+        console.log(`[suresh-scalp] ${waitLog}`);
+        for (const t of watchList) {
+          if (t.symbol.endsWith(side)) logSym(t.symbol, waitLog);
+        }
+      }
+    } else if (sureshPending) {
+      const p = sureshPending;
+      const cBody = c1.close - c1.open;
+      const cDir: "CE" | "PE" | null = cBody > 0 ? "CE" : cBody < 0 ? "PE" : null;
+      const doji = Math.abs(cBody) < sureshMinBody;
+      const bodyBeyond = p.side === "CE" ? Math.min(c1.open, c1.close) > p.levelPrice : Math.max(c1.open, c1.close) < p.levelPrice;
+      const cancel = (why: string) => {
+        sureshPending = null;
+        const failLog = `SURESH SCALP cancelled (${p.side}) — ${why}`;
+        console.log(`[suresh-scalp] ${failLog}`);
+        for (const t of watchList) {
+          if (t.symbol.endsWith(p.side)) logSym(t.symbol, failLog);
+        }
+      };
+      if (!bodyBeyond) {
+        cancel(`candle body not fully ${p.side === "CE" ? "above" : "below"} ${p.levelName} ${p.levelPrice.toFixed(1)}`);
+      } else if (p.stage === 1 && cDir !== p.side && !doji) {
+        // Opposite-color candle holding beyond the level → one more chance:
+        // the next candle must complete in the trade direction.
+        p.stage = 2;
+        const waitLog = `SURESH SCALP watching (${p.side}) — ${p.side === "CE" ? "red" : "green"} candle held ${p.side === "CE" ? "above" : "below"} ${p.levelName} ${p.levelPrice.toFixed(1)}; waiting for a ${p.side === "CE" ? "green" : "red"} candle to arm`;
+        console.log(`[suresh-scalp] ${waitLog}`);
+        for (const t of watchList) {
+          if (t.symbol.endsWith(p.side)) logSym(t.symbol, waitLog);
+        }
+      } else if (cDir === p.side && !doji) {
+        sureshPending = null;
+        armFor(p.side, p.levelName, p.levelPrice, p.setupBody, c1.close);
+      } else {
+        cancel(`confirmation candle ${doji ? "doji-like (body <" + sureshMinBody + " pts)" : `closed ${p.side === "CE" ? "red" : "green"}`}`);
       }
     }
   }

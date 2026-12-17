@@ -1300,7 +1300,10 @@ export default function ScalpingWatchdogSection({
                   color: "var(--theme-popup-text)",
                   borderColor: "var(--theme-popup-field-border)",
                 }}
-              />{" "}pts past that candle&apos;s open in the same direction → BUY. Fires once per 5-min candle; a continuing run re-arms on each new candle. <span className="font-semibold text-cyan-400">Early gate:</span> if the 2nd candle itself is still live and NIFTY runs <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>{sumeshMinBody} + {sumeshTriggerPts} pts</span> past its open in the same direction → BUY inside the 2nd candle, no 3rd-candle wait.
+              />{" "}pts past that candle&apos;s open in the same direction → BUY. Fires once per 5-min candle; a continuing run re-arms on each new candle.
+            </div>
+            <div>
+              &bull; <span className="font-semibold text-cyan-400">Early gate:</span> if the 2nd candle itself is still live and NIFTY runs <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>{sumeshMinBody} + {sumeshTriggerPts} pts</span> past its open in the same direction → BUY inside the 2nd candle, no 3rd-candle wait.
             </div>
             <div>
               &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the live candle&apos;s open. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{sumeshSlPoints} pts</span> for {sumeshSlHoldSec} seconds straight.
@@ -1440,6 +1443,12 @@ export default function ScalpingWatchdogSection({
           <div className="text-[11px] space-y-1.5" style={{ color: "var(--theme-popup-label)" }}>
             <div>
               &bull; <span className="font-semibold text-fuchsia-400">Setup:</span> on NIFTY 50 <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>5-min</span> candles — a completed candle whose body of <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>{sureshMinBody}+ pts</span> <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>crosses a daily pivot level</span> (P / R1 / R2 / R3 / S1 / S2 / S3): opens one side, closes beyond it. Upward cross → CE; downward cross → PE.
+            </div>
+            <div>
+              &bull; <span className="font-semibold text-fuchsia-400">Strong cross:</span> 75%+ of the body is past the level → next candle becomes the trigger candle.
+            </div>
+            <div>
+              &bull; <span className="font-semibold text-fuchsia-400">Weak cross:</span> under 75% → we check the next candle: if it&apos;s the same color and its whole body is past the level, the candle after it triggers. If it&apos;s the wrong color but still holds past the level, we give it one more candle — a same-color one then arms the candle after it. Anything else: cancelled.
             </div>
             <div>
               &bull; <span className="font-semibold text-fuchsia-400">Trigger:</span> during the next (live) 5-min candle, once NIFTY runs +<input
