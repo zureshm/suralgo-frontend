@@ -183,7 +183,7 @@ async function syncActiveStrategySymbols() {
   }
 }
 
-// Infer exchange from symbol name: SENSEX options â†’ BFO, everything else â†’ NFO
+// Infer exchange from symbol name: SENSEX options → BFO, everything else → NFO
 function getExchangeForSymbol(symbol: string): string {
   return symbol && symbol.startsWith("SENSEX") ? "BFO" : "NFO";
 }
@@ -308,7 +308,7 @@ function sendBrokerOrder(symbol: string, qty: number, side: "BUY" | "SELL") {
       persistState();
     })
     .catch((err) => {
-      // Network errors (broker unreachable) are NOT reverted â€” keeps backtest mode working
+      // Network errors (broker unreachable) are NOT reverted — keeps backtest mode working
       const logMsg = `[BROKER] ${side} order ERROR for ${symbol}: ${err.message || err}`;
       console.error(`[trade-engine] ${logMsg}`);
       addLogToActive(symbol, logMsg);
@@ -327,7 +327,7 @@ function revertRejectedBuy(symbol: string) {
     return {
       ...trade,
       inPosition: false,
-      logs: [...trade.logs, `BUY rejected by broker â€” position reverted, waiting for next signal`],
+      logs: [...trade.logs, `BUY rejected by broker — position reverted, waiting for next signal`],
       trailingTrailActive: false,
       trailingHighWatermark: undefined,
     };
@@ -670,7 +670,7 @@ type TradeHistoryItem = {
 
 
 
-// â”€â”€â”€ In-memory state â”€â”€â”€
+// ─── In-memory state ───
 
 let waitingTrades: WaitingTrade[] = [];
 
@@ -687,7 +687,7 @@ let lastHandledSignalKey: Record<string, string> = {};
 // Trigger Timer state — tracks which symbols have already fired today to prevent re-firing
 const triggerTimerFired: Set<string> = new Set();
 
-// â”€â”€â”€ Sound event queue (consumed by client via polling) â”€â”€â”€
+// ─── Sound event queue (consumed by client via polling) ───
 type SoundType = "enter" | "exit" | "profit" | "loss";
 let pendingSoundEvents: SoundType[] = [];
 
@@ -1081,7 +1081,7 @@ let engineRunning = false;
 
 // Tracks which waiting symbols have received at least one valid signal from the strategy server.
 // Used by the frontend to show a loader until the strategy engine is actually processing the symbol.
-// Not persisted â€” resets on server restart (correct: symbol needs to re-init after restart).
+// Not persisted — resets on server restart (correct: symbol needs to re-init after restart).
 const symbolsWithFirstSignal = new Set<string>();
 
 // Tracks per-symbol history fetch status from the feed server (angel-feed).
@@ -1152,7 +1152,7 @@ function pushHistoryLog(msg: string) {
 
 // Phase 1: poll every 5s for up to 60s. If not ready, mark "failed".
 
-// Phase 2: keep re-checking every 30s for up to 10 min â€” angel-feed may
+// Phase 2: keep re-checking every 30s for up to 10 min — angel-feed may
 
 // eventually succeed (e.g. morning history fetch delays). If found ready,
 
@@ -1304,7 +1304,7 @@ const lastCandleTimeMap: Record<string, string> = {};
 
 
 
-// â”€â”€â”€ JSON file persistence â”€â”€â”€
+// ─── JSON file persistence ───
 
 
 
@@ -1614,7 +1614,7 @@ function persistState() {
 
 
 
-// â”€â”€â”€ State Cleanup â”€â”€â”€
+// ─── State Cleanup ───
 
 function cleanupStaleState() {
   const validPositionKeys = new Set();
@@ -1663,7 +1663,7 @@ export function clearAiResults() {
   aiSuggestions.length = 0;
 }
 
-// Per-symbol AI Guard toggle â€” AI only analyzes symbols explicitly enabled (default OFF)
+// Per-symbol AI Guard toggle — AI only analyzes symbols explicitly enabled (default OFF)
 const aiSymbolEnabled: Record<string, boolean> = {};
 
 export function setAiSymbolEnabled(symbol: string, enabled: boolean) {
@@ -1681,7 +1681,7 @@ export function setAiSymbolEnabled(symbol: string, enabled: boolean) {
   }
 }
 
-// AI Guard BUY buffer â€” holds BUY/REENTER signals waiting for AI trending confirmation
+// AI Guard BUY buffer — holds BUY/REENTER signals waiting for AI trending confirmation
 // Keyed by symbol. Each entry: { signalType, bufferedCandleTime, candlesElapsed, originalSignal }
 interface PendingBuyBuffer {
   signalType: "BUY" | "REENTER";
@@ -1725,7 +1725,7 @@ function clearWaitingAiSuggestion(signalSymbol: string) {
   }
 }
 
-// â”€â”€â”€ Helpers â”€â”€â”€
+// ─── Helpers ───
 
 
 
@@ -1738,7 +1738,7 @@ function fmtTime(candleTime?: string): string {
     const hhmm = String(candleTime).match(/(\d{1,2}:\d{2})/);
     if (hhmm) return hhmm[1];
   }
-  // Fallback (Force Buy, manual exit, etc.) â€” use system time
+  // Fallback (Force Buy, manual exit, etc.) — use system time
   const now = new Date();
   const hh = String(now.getHours()).padStart(2, "0");
   const mm = String(now.getMinutes()).padStart(2, "0");
@@ -1874,7 +1874,7 @@ function addHistoryEntry(symbol: string, pnl: number, logs: string[], config?: T
 
 
 
-// â”€â”€â”€ Trade lifecycle (mirrors TradeStore functions) â”€â”€â”€
+// ─── Trade lifecycle (mirrors TradeStore functions) ───
 
 
 
@@ -2065,7 +2065,7 @@ function activateWaitingTrade(symbol: string, entryPrice: string, logLine: strin
     lastCandleCloseMap[symbol] = ep;
   }
 
-  // Mark buy timestamp â€” during grace period, LTP monitoring ignores stale candle low/high
+  // Mark buy timestamp — during grace period, LTP monitoring ignores stale candle low/high
   lastBuyTimestamp[symbol] = Date.now();
 
   // Track the candle time of this BUY so strategy exit signals on the same candle are blocked
@@ -2145,7 +2145,7 @@ function completeActiveTrade(symbol: string, exitPrice: string, logLine: string)
 
 
 
-    // Check max loss/profit immediately after cycle â€” don't wait for next tick
+    // Check max loss/profit immediately after cycle — don't wait for next tick
     if (trade.maxProfitLossEnabled) {
       if (trade.maxLoss > 0 && totalPnl <= -trade.maxLoss) {
         queueSound("exit");
@@ -2335,7 +2335,7 @@ function completeCycleWithoutExit(symbol: string, exitPrice: string, logLine: st
 
 
 
-    // Check max loss/profit immediately after cycle â€” don't wait for next tick
+    // Check max loss/profit immediately after cycle — don't wait for next tick
     if (trade.maxProfitLossEnabled) {
       if (trade.maxLoss > 0 && totalPnl <= -trade.maxLoss) {
         queueSound("exit");
@@ -2497,7 +2497,7 @@ function updateActiveTradeBuy(symbol: string, entryPrice: string, logLine: strin
     lastCandleCloseMap[symbol] = ep;
   }
 
-  // Mark buy timestamp â€” during grace period, LTP monitoring ignores stale candle low/high
+  // Mark buy timestamp — during grace period, LTP monitoring ignores stale candle low/high
   lastBuyTimestamp[symbol] = Date.now();
 
   // Track the candle time of this BUY so strategy exit signals on the same candle are blocked
@@ -2665,7 +2665,7 @@ function updateWatchdogState(symbol: string, maxGain: number, armedCheckpoint?: 
 
 
 
-// â”€â”€â”€ Strategy signal handling (from StrategyTimerProvider) â”€â”€â”€
+// ─── Strategy signal handling (from StrategyTimerProvider) ───
 
 
 
@@ -2764,7 +2764,7 @@ function handleStrategySignal(signal: any) {
 
   }
 
-  // AI Guard â€” combined analysis once per new candle per symbol (only for symbols with AI toggle ON)
+  // AI Guard — combined analysis once per new candle per symbol (only for symbols with AI toggle ON)
   if (isAiGuardActive() && signalSymbol && aiSymbolEnabled[signalSymbol] === true && candleTime && candleTime !== lastAiCandleTime[signalSymbol]) {
     lastAiCandleTime[signalSymbol] = candleTime;
     const settings = getAiGuardSettings();
@@ -2842,7 +2842,7 @@ function handleStrategySignal(signal: any) {
           });
         }
 
-        // EntryGuard â€” block BUY if sideways/reversing
+        // EntryGuard — block BUY if sideways/reversing
         // Drop stale buffered signals whose guard has been toggled off
         const staleBuffered = pendingBuyBuffer[signalSymbol];
         if (staleBuffered && (staleBuffered.signalType === "BUY" ? !settings.entryGuardEnabled : !settings.reEntryGuardEnabled)) {
@@ -2855,10 +2855,10 @@ function handleStrategySignal(signal: any) {
           if (buffered) {
             buffered.candlesElapsed++;
             if (buffered.candlesElapsed >= settings.entryBufferMaxCandles) {
-              // Buffer expired â€” AI never confirmed upwards within 5 candles
+              // Buffer expired — AI never confirmed upwards within 5 candles
               delete pendingBuyBuffer[signalSymbol];
               upsertWaitingAiSuggestion(signalSymbol, "REGIME_CAUTION");
-              const expireLog = `BUY buffer expired after ${settings.entryBufferMaxCandles} candles â€” AI never confirmed upwards at ${now}`;
+              const expireLog = `BUY buffer expired after ${settings.entryBufferMaxCandles} candles — AI never confirmed upwards at ${now}`;
               if (waitingTrades.find((t) => t.symbol === signalSymbol)) { addLogToWaiting(signalSymbol, expireLog); }
               else if (activeTrades.find((t) => t.symbol === signalSymbol)) { addLogToActive(signalSymbol, expireLog); }
               addAiLog(`[ai-guard] BUY buffer expired for ${signalSymbol} after ${settings.entryBufferMaxCandles} candles`);
@@ -2877,7 +2877,7 @@ function handleStrategySignal(signal: any) {
           const blockedLogReason = isAiErr ? `AI error (${result.reason}) treated as Sideways for protection` : result.reason;
           addAiLog(`[ai-guard] Entry blocked for ${signalSymbol}: ${blockedLogReason} (${result.confidence}%)`);
         } else if ((settings.entryGuardEnabled || settings.reEntryGuardEnabled) && !result.blockEntry) {
-          // AI says upwards â€” if there's a buffered BUY, fire it now
+          // AI says upwards — if there's a buffered BUY, fire it now
           const buffered = pendingBuyBuffer[signalSymbol];
           if (buffered) {
             const currentClose = isBound
@@ -3186,7 +3186,7 @@ function handleStrategySignal(signal: any) {
 
       if (cMin >= 0 && (cMin < rangeStart || cMin > rangeEnd)) {
 
-        const skippedLog = `${signal.signal} skipped â€“ outside time range (${tradeForRange.timeFrom} ${tradeForRange.timeFromAmpm} â€“ ${tradeForRange.timeTo} ${tradeForRange.timeToAmpm}) for ₹${latestClose ?? ""} at ${fmtTime(signal.lastCandleTime)}`;
+        const skippedLog = `${signal.signal} skipped – outside time range (${tradeForRange.timeFrom} ${tradeForRange.timeFromAmpm} – ${tradeForRange.timeTo} ${tradeForRange.timeToAmpm}) for ₹${latestClose ?? ""} at ${fmtTime(signal.lastCandleTime)}`;
 
         if (matchingTrade) { addLogToWaiting(matchingTrade.symbol, skippedLog); }
 
@@ -3218,7 +3218,7 @@ function handleStrategySignal(signal: any) {
 
         if (candlesPassed < tradeForWaitCheck.waitAfterSellCandles) {
 
-          const waitLog = `${signal.signal} skipped â€“ waiting ${tradeForWaitCheck.waitAfterSellCandles} candles after SELL (${candlesPassed} passed) at ${fmtTime(signal.lastCandleTime)}`;
+          const waitLog = `${signal.signal} skipped – waiting ${tradeForWaitCheck.waitAfterSellCandles} candles after SELL (${candlesPassed} passed) at ${fmtTime(signal.lastCandleTime)}`;
 
           if (matchingTrade) { addLogToWaiting(matchingTrade.symbol, waitLog); }
 
@@ -3242,7 +3242,7 @@ function handleStrategySignal(signal: any) {
 
     if (overrideValue != null && overrideValue > 0 && candleSize >= overrideValue) {
 
-      const ignoredLog = `${signal.signal} ignored â€“ candle size ${candleSize.toFixed(2)} >= buyOverride ${overrideValue} at ${fmtTime(signal.lastCandleTime)} (waiting for REENTER signal)`;
+      const ignoredLog = `${signal.signal} ignored – candle size ${candleSize.toFixed(2)} >= buyOverride ${overrideValue} at ${fmtTime(signal.lastCandleTime)} (waiting for REENTER signal)`;
 
       if (matchingTrade) { addLogToWaiting(matchingTrade.symbol, ignoredLog); }
 
@@ -3354,7 +3354,7 @@ function handleStrategySignal(signal: any) {
       const rangeEnd = toMinutes12h(reenterTrade.timeTo, reenterTrade.timeToAmpm);
       const cMin = toMinutes(signal.lastCandleTime);
       if (cMin >= 0 && (cMin < rangeStart || cMin > rangeEnd)) {
-        const skipLog = `REENTER skipped â€“ outside time range at ${fmtTime(signal.lastCandleTime)}`;
+        const skipLog = `REENTER skipped – outside time range at ${fmtTime(signal.lastCandleTime)}`;
         if (waitingTrades.find((t) => t.symbol === signalSymbol)) { addLogToWaiting(signalSymbol, skipLog); } else { addLogToActive(signalSymbol, skipLog); }
         lastHandledSignalKey[signalSymbol] = signalKey;
         return;
@@ -3366,7 +3366,7 @@ function handleStrategySignal(signal: any) {
       const lastSellMin = toMinutes(activeForSymbol.lastSellCandleTime);
       const currentMin = toMinutes(signal.lastCandleTime);
       if (lastSellMin >= 0 && currentMin >= 0 && (currentMin - lastSellMin) < reenterTrade.waitAfterSellCandles) {
-        const waitLog = `REENTER skipped â€“ waiting ${reenterTrade.waitAfterSellCandles} candles after SELL at ${fmtTime(signal.lastCandleTime)}`;
+        const waitLog = `REENTER skipped – waiting ${reenterTrade.waitAfterSellCandles} candles after SELL at ${fmtTime(signal.lastCandleTime)}`;
         if (waitingTrades.find((t) => t.symbol === signalSymbol)) { addLogToWaiting(signalSymbol, waitLog); } else { addLogToActive(signalSymbol, waitLog); }
         lastHandledSignalKey[signalSymbol] = signalKey;
         return;
@@ -3376,7 +3376,7 @@ function handleStrategySignal(signal: any) {
     // Candle size guard
     const reOverrideValue = reenterTrade.buyOverride;
     if (reOverrideValue != null && reOverrideValue > 0 && reCandleSize >= reOverrideValue) {
-      const sizeLog = `REENTER skipped â€“ candle size ${reCandleSize.toFixed(2)} >= ${reOverrideValue} at ${fmtTime(signal.lastCandleTime)}`;
+      const sizeLog = `REENTER skipped – candle size ${reCandleSize.toFixed(2)} >= ${reOverrideValue} at ${fmtTime(signal.lastCandleTime)}`;
       if (waitingTrades.find((t) => t.symbol === signalSymbol)) { addLogToWaiting(signalSymbol, sizeLog); } else { addLogToActive(signalSymbol, sizeLog); }
       lastHandledSignalKey[signalSymbol] = signalKey;
       return;
@@ -3414,7 +3414,7 @@ function handleStrategySignal(signal: any) {
     // Price guard – only re-enter if current price is higher than last exit price
     const lastExitPrice = ("exitPrice" in reenterTrade && reenterTrade.exitPrice) ? Number(reenterTrade.exitPrice) : NaN;
     if (Number.isFinite(lastExitPrice) && Number.isFinite(latestClose) && latestClose <= lastExitPrice) {
-      const priceLog = `REENTER skipped â€“ current price ₹${latestClose} <= last exit price ₹${lastExitPrice} at ${fmtTime(signal.lastCandleTime)}`;
+      const priceLog = `REENTER skipped – current price ₹${latestClose} <= last exit price ₹${lastExitPrice} at ${fmtTime(signal.lastCandleTime)}`;
       if (waitingTrades.find((t) => t.symbol === signalSymbol)) { addLogToWaiting(signalSymbol, priceLog); } else { addLogToActive(signalSymbol, priceLog); }
       lastHandledSignalKey[signalSymbol] = signalKey;
       return;
@@ -3428,7 +3428,7 @@ function handleStrategySignal(signal: any) {
       return;
     }
 
-    // All guards passed â€” enter
+    // All guards passed — enter
     const reenterLabel = hasPendingSkip ? "REENTER (skipped candle re-entry)" : "SIGNAL RE-ENTRY";
     const reenterLog = `${reenterLabel} triggered for ₹${latestClose ?? ""} at ${fmtTime(signal.lastCandleTime)}`;
     if (waitingTrades.find((t) => t.symbol === signalSymbol)) {
@@ -3448,7 +3448,7 @@ function handleStrategySignal(signal: any) {
 
 
 
-// â”€â”€â”€ LTP-based SL/Target/Trailing monitoring (from dashboard/page.tsx) â”€â”€â”€
+// ─── LTP-based SL/Target/Trailing monitoring (from dashboard/page.tsx) ───
 
 
 
@@ -3485,8 +3485,8 @@ function handleLtpMonitoring(ltpMap: Record<string, number>, marketTime?: string
 
     const currentTime = marketTime || fmtTime();
 
-    // â”€â”€ Max Profit / Max Loss check (runs even when NOT in position) â”€â”€
-    // This is the overall trade-level guard â€” takes priority over per-cycle SL/target.
+    // ── Max Profit / Max Loss check (runs even when NOT in position) ──
+    // This is the overall trade-level guard — takes priority over per-cycle SL/target.
     if (trade.maxProfitLossEnabled) {
       const qty = trade.lotSize * trade.lotValue;
       const entry = Number(trade.entryPrice);
@@ -3663,7 +3663,7 @@ function handleLtpMonitoring(ltpMap: Record<string, number>, marketTime?: string
               continue;
             }
           } else {
-            // Window expired â€” clear re-entry state
+            // Window expired — clear re-entry state
             addLogToActive(trade.symbol, `ReEntry window expired (${trade.reEntryCandles} candles passed since exit)`);
             clearReEntryState(trade.symbol);
           }
@@ -4569,6 +4569,10 @@ function niftyPrevDayOhlc(
   for (const c of candles) {
     const date = String(c.time).slice(0, 10);
     if (date >= today) continue;
+    // Session candles only (09:00–15:29) — after-close candles carry the
+    // post-close value and would corrupt the previous-day close.
+    const hm = String(c.time).slice(11, 16);
+    if (hm < "09:00" || hm > "15:29") continue;
     const d = days.get(date);
     if (!d) days.set(date, { high: c.high, low: c.low, close: c.close });
     else { d.high = Math.max(d.high, c.high); d.low = Math.min(d.low, c.low); d.close = c.close; }
@@ -5130,20 +5134,26 @@ function checkTrendJumpWatchdog(ltpMap: Record<string, number>) {
   }
 }
 
-// â”€â”€â”€ Main tick: called every 1 second by the server-side setInterval â”€â”€â”€
+// ─── Main tick: called every 1 second by the server-side setInterval ───
 
 
 
 // ─── Sumesh Scalp Engine ───
-// 5-minute momentum follow-through on the NIFTY feed: two consecutive same-
-// direction 5-min candles, each with a body ≥ sumeshMinBody points, arm the
-// next 5-min candle. During that live candle, once NIFTY runs sumeshTriggerPts
-// past the candle's open in the same direction → BUY (CE on up-momentum, PE on
-// down-momentum). Fires once per 5-min candle; option confirms via premium %
-// off the baseline recorded when the live candle opened.
+// 5-minute momentum follow-through on the NIFTY feed. Two gates per live
+// 5-min candle:
+//   3rd-candle gate — two consecutive same-direction 5-min candles, each with
+//     a body ≥ sumeshMinBody points, arm the next 5-min candle. During that
+//     live candle, once NIFTY runs sumeshTriggerPts past the candle's open in
+//     the same direction → BUY.
+//   2nd-candle gate — the last completed 5-min candle alone has a body ≥
+//     sumeshMinBody points. During the live "second" candle, once NIFTY runs
+//     sumeshMinBody + sumeshTriggerPts past that candle's open in the same
+//     direction → BUY immediately, no 3rd-candle wait.
+// CE on up-momentum, PE on down-momentum. Fires once per 5-min candle; option
+// confirms via premium % off the baseline recorded when the live candle opened.
 const SUMESH_TF_MIN = 5;
 
-type SumeshArm = { side: "CE" | "PE"; bucketTime: string; open: number; baseline: Record<string, number> };
+type SumeshArm = { side: "CE" | "PE"; bucketTime: string; open: number; baseline: Record<string, number>; gate2: boolean; gate3: boolean };
 let sumeshArm: SumeshArm | null = null;
 let lastSumeshSeenBucket = "";
 let lastSumeshFiredBucket = "";
@@ -5198,7 +5208,7 @@ function checkSumeshScalpWatchdog(ltpMap: Record<string, number>) {
   const fiveMin = resampleNifty5Min(completedCandles);
   const tailBar = fiveMin[fiveMin.length - 1];
   const completedFiveMin = tailBar && tailBar.time === bucketKey ? fiveMin.slice(0, -1) : fiveMin;
-  if (completedFiveMin.length < 2) return;
+  if (completedFiveMin.length < 1) return;
 
   // Live bucket open: the partial resampled bar's open if 1-min candles already
   // completed inside this bucket, else the live 1-min candle's open.
@@ -5216,22 +5226,34 @@ function checkSumeshScalpWatchdog(ltpMap: Record<string, number>) {
     sumeshArm = null;
 
     const n = completedFiveMin.length;
-    const c1 = completedFiveMin[n - 2];
+    const c1 = n >= 2 ? completedFiveMin[n - 2] : null;
     const c2 = completedFiveMin[n - 1];
-    const bull = c1.close - c1.open >= sumeshMinBody && c2.close - c2.open >= sumeshMinBody;
-    const bear = c1.open - c1.close >= sumeshMinBody && c2.open - c2.close >= sumeshMinBody;
+    const c2Up = c2.close - c2.open >= sumeshMinBody;
+    const c2Dn = c2.open - c2.close >= sumeshMinBody;
+    const c1Up = !!c1 && c1.close - c1.open >= sumeshMinBody;
+    const c1Dn = !!c1 && c1.open - c1.close >= sumeshMinBody;
 
-    if (bull || bear) {
-      const side = bull ? "CE" : "PE";
-      const trigLevel = bull ? liveOpen + sumeshTriggerPts : liveOpen - sumeshTriggerPts;
+    // 3rd-candle gate: a completed same-direction pair arms the ±triggerPts gate.
+    const gate3 = (c1Up && c2Up) || (c1Dn && c2Dn);
+    // 2nd-candle gate: the last completed candle alone qualifies — the live
+    // candle is its "second", and a run of minBody+triggerPts fires inside it.
+    const gate2 = c2Up || c2Dn;
+
+    if (gate2 || gate3) {
+      const side = c2Up ? "CE" : "PE";
+      const dir = side === "CE" ? 1 : -1;
       const baseline: Record<string, number> = {};
       for (const t of watchList) {
         if (!t.symbol.endsWith(side)) continue;
         const p = ltpMap[t.symbol];
         if (Number.isFinite(p) && p > 0) baseline[t.symbol] = p;
       }
-      sumeshArm = { side, bucketTime: bucketKey, open: liveOpen, baseline };
-      const armLog = `SUMESH SCALP armed (${side}) — 2 consecutive 5-min ${bull ? "green" : "red"} bodies ≥${sumeshMinBody} pts; trigger = ${bull ? "+" : "−"}${sumeshTriggerPts} pts off candle open ${liveOpen.toFixed(1)} → ${trigLevel.toFixed(1)}`;
+      sumeshArm = { side, bucketTime: bucketKey, open: liveOpen, baseline, gate2, gate3 };
+      // When both gates armed, the ±triggerPts gate always reaches first, so
+      // only log the early gate when the pair didn't arm.
+      const armLog = gate3
+        ? `SUMESH SCALP armed (${side}) — 2 consecutive 5-min ${side === "CE" ? "green" : "red"} bodies ≥${sumeshMinBody} pts; trigger = ${side === "CE" ? "+" : "−"}${sumeshTriggerPts} pts off candle open ${liveOpen.toFixed(1)} → ${(liveOpen + dir * sumeshTriggerPts).toFixed(1)}`
+        : `SUMESH SCALP armed (${side}) — 5-min ${side === "CE" ? "green" : "red"} body ≥${sumeshMinBody} pts; early trigger (2nd-candle gate) = ${side === "CE" ? "+" : "−"}${(sumeshMinBody + sumeshTriggerPts).toFixed(1)} pts off candle open ${liveOpen.toFixed(1)} → ${(liveOpen + dir * (sumeshMinBody + sumeshTriggerPts)).toFixed(1)}`;
       console.log(`[sumesh-scalp] ${armLog}`);
       for (const t of watchList) {
         if (!t.symbol.endsWith(side)) continue;
@@ -5243,9 +5265,18 @@ function checkSumeshScalpWatchdog(ltpMap: Record<string, number>) {
   if (!sumeshArm || sumeshArm.bucketTime !== bucketKey) return;
   if (lastSumeshFiredBucket === bucketKey) return;
 
-  const trigLevel = sumeshArm.side === "CE" ? sumeshArm.open + sumeshTriggerPts : sumeshArm.open - sumeshTriggerPts;
-  const triggered = sumeshArm.side === "CE" ? niftyLtp >= trigLevel : niftyLtp <= trigLevel;
-  if (!triggered) return;
+  const dir = sumeshArm.side === "CE" ? 1 : -1;
+  const move = (niftyLtp - sumeshArm.open) * dir;
+  let gate: "g3" | "g2" | null = null;
+  let trigLevel = 0;
+  if (sumeshArm.gate3 && move >= sumeshTriggerPts) {
+    gate = "g3";
+    trigLevel = sumeshArm.open + dir * sumeshTriggerPts;
+  } else if (sumeshArm.gate2 && move >= sumeshMinBody + sumeshTriggerPts) {
+    gate = "g2";
+    trigLevel = sumeshArm.open + dir * (sumeshMinBody + sumeshTriggerPts);
+  }
+  if (!gate) return;
 
   for (const t of watchList) {
     if (!t.symbol.endsWith(sumeshArm.side)) continue;
@@ -5265,7 +5296,11 @@ function checkSumeshScalpWatchdog(ltpMap: Record<string, number>) {
       continue;
     }
 
-    const logMsg = `WATCHDOG SUMESH SCALPING BUY (${sumeshArm.side} — 5-min momentum: 2 consecutive ${sumeshArm.side === "CE" ? "green" : "red"} bodies ≥${sumeshMinBody} pts; live candle hit ${trigLevel.toFixed(1)} (${sumeshArm.open.toFixed(1)} ${sumeshArm.side === "CE" ? "+" : "−"}${sumeshTriggerPts}) at ${niftyLtp.toFixed(1)}; premium +${(((optLtp / base) - 1) * 100).toFixed(1)}% off ₹${base.toFixed(1)}) at ₹${optLtp.toFixed(2)} at ${currentTime}`;
+    const sign = sumeshArm.side === "CE" ? "+" : "−";
+    const why = gate === "g3"
+      ? `5-min momentum: 2 consecutive ${sumeshArm.side === "CE" ? "green" : "red"} bodies ≥${sumeshMinBody} pts; live candle hit ${trigLevel.toFixed(1)} (${sumeshArm.open.toFixed(1)} ${sign}${sumeshTriggerPts})`
+      : `5-min momentum: 2nd candle itself ran ${sign}${(sumeshMinBody + sumeshTriggerPts).toFixed(1)} pts off open ${sumeshArm.open.toFixed(1)} → hit ${trigLevel.toFixed(1)}, no 3rd-candle wait`;
+    const logMsg = `WATCHDOG SUMESH SCALPING BUY (${sumeshArm.side} — ${why} at ${niftyLtp.toFixed(1)}; premium +${(((optLtp / base) - 1) * 100).toFixed(1)}% off ₹${base.toFixed(1)}) at ₹${optLtp.toFixed(2)} at ${currentTime}`;
     console.log(`[sumesh-scalp] Triggering BUY for ${t.symbol} — ${logMsg}`);
     if (waitingTrades.some((w) => w.symbol === t.symbol)) {
       activateWaitingTrade(t.symbol, String(optLtp), logMsg);
@@ -5848,7 +5883,7 @@ async function tick() {
 
 
 
-// â”€â”€â”€ Public API â”€â”€â”€
+// ─── Public API ───
 
 
 
@@ -5906,7 +5941,7 @@ export function getEngineState() {
 
 
 
-// Force a symbol into the initialized set â€” user accepts running without full history
+// Force a symbol into the initialized set — user accepts running without full history
 // Stamps status "ready" so the history poll loops stop and can't overwrite it
 // with "failed" afterwards; persisted so a restart keeps the init.
 export function forceInitSymbol(symbol: string) {
@@ -6027,7 +6062,7 @@ export function activateWaitingTradeFromClient(symbol: string, entryPrice: strin
       const rangeStart = toMinutes12h(trade.timeFrom, trade.timeFromAmpm);
       const rangeEnd = toMinutes12h(trade.timeTo, trade.timeToAmpm);
       if (cMin >= 0 && (cMin < rangeStart || cMin > rangeEnd)) {
-        addLogToWaiting(symbol, `BUY skipped â€“ outside time range (${trade.timeFrom} ${trade.timeFromAmpm} â€“ ${trade.timeTo} ${trade.timeToAmpm}) for ₹${entryPrice} at ${timeMatch[1]}`);
+        addLogToWaiting(symbol, `BUY skipped – outside time range (${trade.timeFrom} ${trade.timeFromAmpm} – ${trade.timeTo} ${trade.timeToAmpm}) for ₹${entryPrice} at ${timeMatch[1]}`);
         persistState();
         return;
       }
@@ -6038,7 +6073,7 @@ export function activateWaitingTradeFromClient(symbol: string, entryPrice: strin
   if (trade.buyOverride != null && trade.buyOverride > 0 && typeof candleSize === "number" && candleSize >= trade.buyOverride) {
     const timeMatch = logLine.match(/at (.+)$/);
     const atTime = timeMatch ? timeMatch[1] : "";
-    addLogToWaiting(symbol, `BUY ignored â€“ candle size ${candleSize.toFixed(2)} >= buyOverride ${trade.buyOverride} at ${atTime}`);
+    addLogToWaiting(symbol, `BUY ignored – candle size ${candleSize.toFixed(2)} >= buyOverride ${trade.buyOverride} at ${atTime}`);
     persistState();
     return;
   }
@@ -6346,7 +6381,7 @@ export function removeHistoryEntry(id: string) {
 
 
 
-// â”€â”€â”€ Watchlist (server-persisted) â”€â”€â”€
+// ─── Watchlist (server-persisted) ───
 
 export function getWatchlist(): string[] {
   return watchlist;

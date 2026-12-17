@@ -1300,7 +1300,7 @@ export default function ScalpingWatchdogSection({
                   color: "var(--theme-popup-text)",
                   borderColor: "var(--theme-popup-field-border)",
                 }}
-              />{" "}pts past that candle&apos;s open in the same direction → BUY. Fires once per 5-min candle; a continuing run re-arms on each new candle.
+              />{" "}pts past that candle&apos;s open in the same direction → BUY. Fires once per 5-min candle; a continuing run re-arms on each new candle. <span className="font-semibold text-cyan-400">Early gate:</span> if the 2nd candle itself is still live and NIFTY runs <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>{sumeshMinBody} + {sumeshTriggerPts} pts</span> past its open in the same direction → BUY inside the 2nd candle, no 3rd-candle wait.
             </div>
             <div>
               &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the live candle&apos;s open. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{sumeshSlPoints} pts</span> for {sumeshSlHoldSec} seconds straight.
