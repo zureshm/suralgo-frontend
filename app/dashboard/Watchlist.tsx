@@ -64,11 +64,16 @@ export default function Watchlist() {
   const watchlistSymbolsKey = watchlist.map((item) => item.symbol).join(",");
   useEffect(() => {
     const syncWatchlistSymbols = async () => {
+      const symbols = watchlist.map((item) => item.symbol);
       try {
-        const symbols = watchlist.map((item) => item.symbol);
         await setWatchlistSymbols(symbols);
-      } catch {
-        console.error("Failed to sync watchlist symbols");
+      } catch (err) {
+        console.error("Failed to sync watchlist symbols — retrying in 3s", err);
+        setTimeout(() => {
+          setWatchlistSymbols(symbols).catch((e) =>
+            console.error("Watchlist sync retry failed", e)
+          );
+        }, 3000);
       }
     };
 

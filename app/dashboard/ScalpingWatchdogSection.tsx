@@ -121,6 +121,12 @@ export default function ScalpingWatchdogSection({
   const sureshMaxSec = scalpSettings.sureshMaxSec;
   const sureshSlPoints = scalpSettings.sureshSlPoints;
   const sureshSlHoldSec = scalpSettings.sureshSlHoldSec;
+  const labheshEnabled = scalpSettings.labheshEnabled;
+  const labheshLookback = scalpSettings.labheshLookback;
+  const labheshBreakPts = scalpSettings.labheshBreakPts;
+  const labheshSustainSec = scalpSettings.labheshSustainSec;
+  const labheshSlPoints = scalpSettings.labheshSlPoints;
+  const labheshSlHoldSec = scalpSettings.labheshSlHoldSec;
 
   const onToggleScalping = (val: boolean) => updateScalpSettings({ scalpingEnabled: val });
   const onChangeTargetPoints = (val: number) => updateScalpSettings({ scalpingTargetPoints: val });
@@ -157,6 +163,12 @@ export default function ScalpingWatchdogSection({
   const onChangeSureshMaxSec = (val: number) => updateScalpSettings({ sureshMaxSec: val });
   const onChangeSureshSlPoints = (val: number) => updateScalpSettings({ sureshSlPoints: val });
   const onChangeSureshSlHoldSec = (val: number) => updateScalpSettings({ sureshSlHoldSec: val });
+  const onToggleLabhesh = (val: boolean) => updateScalpSettings({ labheshEnabled: val });
+  const onChangeLabheshLookback = (val: number) => updateScalpSettings({ labheshLookback: val });
+  const onChangeLabheshBreakPts = (val: number) => updateScalpSettings({ labheshBreakPts: val });
+  const onChangeLabheshSustainSec = (val: number) => updateScalpSettings({ labheshSustainSec: val });
+  const onChangeLabheshSlPoints = (val: number) => updateScalpSettings({ labheshSlPoints: val });
+  const onChangeLabheshSlHoldSec = (val: number) => updateScalpSettings({ labheshSlHoldSec: val });
   const onToggleSymbol = (symbol: string, enabled: boolean) => {
     updateScalpSettings({
       scalpingSymbols: { ...scalpingSymbols, [symbol]: enabled },
@@ -453,7 +465,7 @@ export default function ScalpingWatchdogSection({
 
         {/* Master Scalping Toggle */}
         <label className="flex items-center gap-2 cursor-pointer select-none">
-          <span className="text-xs font-semibold" style={{ color: scalpingEnabled ? "#10b981" : "var(--theme-popup-label)" }}>
+          <span className="text-xs font-semibold" style={{ color: scalpingEnabled ? "var(--theme-toggle-on, var(--theme-popup-border))" : "var(--theme-popup-label)" }}>
             {scalpingEnabled ? "Active" : "Disabled"}
           </span>
           <button
@@ -463,7 +475,7 @@ export default function ScalpingWatchdogSection({
             className="w-10 h-5 rounded-full p-0.5 transition-colors relative"
             style={{
               background: scalpingEnabled
-                ? "var(--theme-toggle-on, #10b981)"
+                ? "var(--theme-toggle-on, var(--theme-popup-border))"
                 : "var(--theme-toggle-off, var(--theme-popup-field-border))",
               cursor: disabled ? "not-allowed" : "pointer",
               opacity: disabled ? 0.5 : 1,
@@ -1300,7 +1312,7 @@ export default function ScalpingWatchdogSection({
                   color: "var(--theme-popup-text)",
                   borderColor: "var(--theme-popup-field-border)",
                 }}
-              />{" "}pts past that candle&apos;s open in the same direction → BUY. Fires once per 5-min candle; a continuing run re-arms on each new candle.
+              />{" "}pts past that candle&apos;s open in the same direction → BUY. Fires once per 5-min candle; after a BUY it stays off until an opposite-colour candle completes.
             </div>
             <div>
               &bull; <span className="font-semibold text-cyan-400">Early gate:</span> if the 2nd candle itself is still live and NIFTY runs <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>{sumeshMinBody} + {sumeshTriggerPts} pts</span> past its open in the same direction → BUY inside the 2nd candle, no 3rd-candle wait.
@@ -1496,6 +1508,175 @@ export default function ScalpingWatchdogSection({
             </div>
             <div>
               &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the live candle&apos;s open. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{sureshSlPoints} pts</span> for {sureshSlHoldSec} seconds straight.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Strategy: Labhesh Scalp ── */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-blue-400">
+            Labhesh Scalp
+          </span>
+          <span className="text-[10px]" style={{ color: "var(--theme-popup-label)" }}>
+            5-min {labheshLookback}-candle high/low breakout on NIFTY 50
+          </span>
+        </div>
+        <label className="flex items-center gap-2 cursor-pointer select-none">
+          <span className="text-[10px] font-semibold" style={{ color: labheshEnabled ? "#60a5fa" : "var(--theme-popup-label)" }}>
+            {labheshEnabled ? "On" : "Off"}
+          </span>
+          <button
+            type="button"
+            disabled={disabled || !scalpingEnabled}
+            onClick={() => onToggleLabhesh(!labheshEnabled)}
+            className="w-8 h-4 rounded-full p-0.5 transition-colors relative"
+            style={{
+              background: labheshEnabled
+                ? "#3b82f6"
+                : "var(--theme-toggle-off, var(--theme-popup-field-border))",
+              cursor: disabled || !scalpingEnabled ? "not-allowed" : "pointer",
+              opacity: disabled || !scalpingEnabled ? 0.5 : 1,
+            }}
+          >
+            <div
+              className="w-3 h-3 rounded-full bg-white transition-transform"
+              style={{
+                transform: labheshEnabled ? "translateX(16px)" : "translateX(0px)",
+              }}
+            />
+          </button>
+        </label>
+      </div>
+
+      <div
+        className="flex flex-col gap-3 pl-3 border-l-2"
+        style={{ borderColor: "rgba(96,165,250,0.35)", display: labheshEnabled ? undefined : "none" }}
+      >
+        <div
+          className="p-3 rounded-lg border space-y-3"
+          style={{
+            background: "var(--theme-popup-bg)",
+            borderColor: "var(--theme-popup-field-border)",
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-4">
+            {/* Lookback — Labhesh */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                Lookback:
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={labheshLookback}
+                  disabled={disabled || !scalpingEnabled || !labheshEnabled}
+                  onChange={(e) => onChangeLabheshLookback(Math.max(1, Math.round(Number(e.target.value) || 10)))}
+                  className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  candles
+                </span>
+              </div>
+            </div>
+
+            {/* Scalp SL — Labhesh */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                SL:
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  max={999}
+                  value={labheshSlPoints}
+                  disabled={disabled || !scalpingEnabled || !labheshEnabled}
+                  onChange={(e) => onChangeLabheshSlPoints(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  pts
+                </span>
+              </div>
+            </div>
+
+            {/* SL hold — Labhesh */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                SL Hold:
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={1}
+                  max={600}
+                  value={labheshSlHoldSec}
+                  disabled={disabled || !scalpingEnabled || !labheshEnabled}
+                  onChange={(e) => onChangeLabheshSlHoldSec(Math.max(1, Math.round(Number(e.target.value) || 80)))}
+                  className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  sec
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="text-[11px] space-y-1.5" style={{ color: "var(--theme-popup-label)" }}>
+            <div>
+              &bull; <span className="font-semibold text-blue-400">Setup:</span> on NIFTY 50 <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>5-min</span> candles — the highest high and lowest low (wicks included) of the previous <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>{labheshLookback}</span> completed candles are the breakout levels.
+            </div>
+            <div>
+              &bull; <span className="font-semibold text-blue-400">Trigger:</span> during the live 5-min candle, NIFTY running +<input
+                type="number"
+                min={0}
+                max={999}
+                value={labheshBreakPts}
+                disabled={disabled || !scalpingEnabled || !labheshEnabled}
+                onChange={(e) => onChangeLabheshBreakPts(Math.max(0, Number(e.target.value) || 5))}
+                className="w-10 h-5 px-1 border rounded text-center text-[11px] font-bold focus:outline-none align-middle"
+                style={{
+                  background: "var(--theme-popup-field-bg)",
+                  color: "var(--theme-popup-text)",
+                  borderColor: "var(--theme-popup-field-border)",
+                }}
+              />{" "}pts above that high → BUY CE, or the same below that low → BUY PE — either way the level must hold for{" "}
+              <input
+                type="number"
+                min={1}
+                max={600}
+                value={labheshSustainSec}
+                disabled={disabled || !scalpingEnabled || !labheshEnabled}
+                onChange={(e) => onChangeLabheshSustainSec(Math.max(1, Math.round(Number(e.target.value) || 30)))}
+                className="w-10 h-5 px-1 border rounded text-center text-[11px] font-bold focus:outline-none align-middle"
+                style={{
+                  background: "var(--theme-popup-field-bg)",
+                  color: "var(--theme-popup-text)",
+                  borderColor: "var(--theme-popup-field-border)",
+                }}
+              />{" "}sec. Fires once per 5-min candle; after a BUY it stays off until an opposite-colour candle completes.
+            </div>
+            <div>
+              &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the live candle&apos;s open. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{labheshSlPoints} pts</span> for {labheshSlHoldSec} seconds straight.
             </div>
           </div>
         </div>

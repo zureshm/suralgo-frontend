@@ -152,6 +152,12 @@ export default function SettingsPopup({ open, onClose }: Props) {
   const sureshMaxSec = watchdogSettings.sureshMaxSec;
   const sureshSlPoints = watchdogSettings.sureshSlPoints;
   const sureshSlHoldSec = watchdogSettings.sureshSlHoldSec;
+  const labheshEnabled = watchdogSettings.labheshEnabled;
+  const labheshLookback = watchdogSettings.labheshLookback;
+  const labheshBreakPts = watchdogSettings.labheshBreakPts;
+  const labheshSustainSec = watchdogSettings.labheshSustainSec;
+  const labheshSlPoints = watchdogSettings.labheshSlPoints;
+  const labheshSlHoldSec = watchdogSettings.labheshSlHoldSec;
 
   const [watchdogTab, setWatchdogTab] = useState<"profit" | "negative">("profit");
   const watchdogLoadedRef = useRef(false);
@@ -283,6 +289,12 @@ export default function SettingsPopup({ open, onClose }: Props) {
             sureshMaxSec: typeof data.sureshMaxSec === "number" ? data.sureshMaxSec : 30,
             sureshSlPoints: typeof data.sureshSlPoints === "number" ? data.sureshSlPoints : 8,
             sureshSlHoldSec: typeof data.sureshSlHoldSec === "number" ? data.sureshSlHoldSec : 80,
+            labheshEnabled: Boolean(data.labheshEnabled),
+            labheshLookback: typeof data.labheshLookback === "number" ? data.labheshLookback : 10,
+            labheshBreakPts: typeof data.labheshBreakPts === "number" ? data.labheshBreakPts : 5,
+            labheshSustainSec: typeof data.labheshSustainSec === "number" ? data.labheshSustainSec : 30,
+            labheshSlPoints: typeof data.labheshSlPoints === "number" ? data.labheshSlPoints : 8,
+            labheshSlHoldSec: typeof data.labheshSlHoldSec === "number" ? data.labheshSlHoldSec : 80,
           });
           watchdogLoadedRef.current = true;
         }
@@ -484,6 +496,12 @@ export default function SettingsPopup({ open, onClose }: Props) {
           sureshMaxSec,
           sureshSlPoints,
           sureshSlHoldSec,
+          labheshEnabled,
+          labheshLookback,
+          labheshBreakPts,
+          labheshSustainSec,
+          labheshSlPoints,
+          labheshSlHoldSec,
         }),
       }).catch((err) => console.error("Failed to save watchdog settings:", err));
     }, 300);
@@ -534,6 +552,12 @@ export default function SettingsPopup({ open, onClose }: Props) {
     sureshMaxSec,
     sureshSlPoints,
     sureshSlHoldSec,
+    labheshEnabled,
+    labheshLookback,
+    labheshBreakPts,
+    labheshSustainSec,
+    labheshSlPoints,
+    labheshSlHoldSec,
   ]);
 
   // Test API key when it changes (or provider changes)
