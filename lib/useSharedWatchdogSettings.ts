@@ -62,6 +62,13 @@ let sharedWatchdogSettings = {
   labheshSustainSec: 30,
   labheshSlPoints: 8,
   labheshSlHoldSec: 80,
+  burstEnabled: false,
+  burstMinBody: 10,
+  burstRatePts: 1.5,
+  burstRateSec: 1,
+  burstNextPts: 5,
+  burstSlPoints: 8,
+  burstSlHoldSec: 80,
 };
 
 // Subscribers to changes

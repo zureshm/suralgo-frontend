@@ -174,6 +174,13 @@ export default function SettingsDesktop() {
   const labheshSustainSec = watchdogSettings.labheshSustainSec;
   const labheshSlPoints = watchdogSettings.labheshSlPoints;
   const labheshSlHoldSec = watchdogSettings.labheshSlHoldSec;
+  const burstEnabled = watchdogSettings.burstEnabled;
+  const burstMinBody = watchdogSettings.burstMinBody;
+  const burstRatePts = watchdogSettings.burstRatePts;
+  const burstRateSec = watchdogSettings.burstRateSec;
+  const burstNextPts = watchdogSettings.burstNextPts;
+  const burstSlPoints = watchdogSettings.burstSlPoints;
+  const burstSlHoldSec = watchdogSettings.burstSlHoldSec;
 
   const [watchdogTab, setWatchdogTab] = useState<"profit" | "negative">("profit");
   const watchdogLoadedRef = useRef(false);
@@ -308,6 +315,13 @@ export default function SettingsDesktop() {
             labheshSustainSec: typeof data.labheshSustainSec === "number" ? data.labheshSustainSec : 30,
             labheshSlPoints: typeof data.labheshSlPoints === "number" ? data.labheshSlPoints : 8,
             labheshSlHoldSec: typeof data.labheshSlHoldSec === "number" ? data.labheshSlHoldSec : 80,
+            burstEnabled: Boolean(data.burstEnabled),
+            burstMinBody: typeof data.burstMinBody === "number" ? data.burstMinBody : 10,
+            burstRatePts: typeof data.burstRatePts === "number" ? data.burstRatePts : 1.5,
+            burstRateSec: typeof data.burstRateSec === "number" ? data.burstRateSec : 1,
+            burstNextPts: typeof data.burstNextPts === "number" ? data.burstNextPts : 5,
+            burstSlPoints: typeof data.burstSlPoints === "number" ? data.burstSlPoints : 8,
+            burstSlHoldSec: typeof data.burstSlHoldSec === "number" ? data.burstSlHoldSec : 80,
           });
           watchdogLoadedRef.current = true;
         }
@@ -537,6 +551,13 @@ export default function SettingsDesktop() {
           labheshSustainSec,
           labheshSlPoints,
           labheshSlHoldSec,
+          burstEnabled,
+          burstMinBody,
+          burstRatePts,
+          burstRateSec,
+          burstNextPts,
+          burstSlPoints,
+          burstSlHoldSec,
         }),
       }).catch((err) => console.error("Failed to save watchdog settings:", err));
     }, 400);
@@ -593,6 +614,13 @@ export default function SettingsDesktop() {
     labheshSustainSec,
     labheshSlPoints,
     labheshSlHoldSec,
+    burstEnabled,
+    burstMinBody,
+    burstRatePts,
+    burstRateSec,
+    burstNextPts,
+    burstSlPoints,
+    burstSlHoldSec,
   ]);
 
   // Test API key when it changes (or provider changes)

@@ -1,7 +1,7 @@
 export function isBuyLog(line: string): boolean {
   if (/skipped|blocked|waiting|deferred/i.test(line)) return false;
   return (
-    /WATCHDOG (?:(?:REVERSAL|TREND|JUMPING|SUMESH|SURESH|LABHESH) )?SCALPING BUY/i.test(line) ||
+    /WATCHDOG (?:(?:REVERSAL|TREND|JUMPING|SUMESH|SURESH|LABHESH|BURST) )?SCALPING BUY/i.test(line) ||
     /(?:FORCE BUY|BOOMBUY|RE-?ENTRY|REENTER|AUTO TRIGGER BUY|BUY)[^₹\n]*(?:triggered for|fired from buffer|at) ₹/i.test(line)
   );
 }
@@ -28,7 +28,7 @@ export interface CollapsedLog {
 
 // Lines matching this collapse even when their numbers differ — the number
 // carries no analytic value (e.g. the EMA30 level in a cancel spam run).
-const NUMBER_AGNOSTIC_RE = /setup cancelled/i;
+const NUMBER_AGNOSTIC_RE = /setup cancelled|SCALP (?:armed|watching)/i;
 
 function collapseKey(line: string): string {
   return NUMBER_AGNOSTIC_RE.test(line) ? line.replace(/[\d.,]+/g, "") : line;
