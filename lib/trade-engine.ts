@@ -775,6 +775,9 @@ export interface WatchdogSettings {
   sumeshTriggerPts?: number;
   sumeshSlPoints?: number;
   sumeshSlHoldSec?: number;
+  sumeshLiqEnabled?: boolean;
+  sumeshLiqBufUp?: number;
+  sumeshLiqBufDown?: number;
   sureshEnabled?: boolean;
   sureshMinBody?: number;
   sureshTriggerPts?: number;
@@ -788,6 +791,9 @@ export interface WatchdogSettings {
   labheshSustainSec?: number;
   labheshSlPoints?: number;
   labheshSlHoldSec?: number;
+  labheshLiqEnabled?: boolean;
+  labheshLiqBufUp?: number;
+  labheshLiqBufDown?: number;
   burstEnabled?: boolean;
   burstMinBody?: number;
   burstRatePts?: number;
@@ -847,6 +853,9 @@ let sumeshMinBody2 = 20;
 let sumeshTriggerPts = 5;
 let sumeshSlPoints = 8;
 let sumeshSlHoldSec = 80;
+let sumeshLiqEnabled = false;
+let sumeshLiqBufUp = 15;
+let sumeshLiqBufDown = 15;
 let sureshEnabled = false;
 let sureshMinBody = 20;
 let sureshTriggerPts = 5;
@@ -860,6 +869,9 @@ let labheshBreakPts = 5;
 let labheshSustainSec = 30;
 let labheshSlPoints = 8;
 let labheshSlHoldSec = 80;
+let labheshLiqEnabled = false;
+let labheshLiqBufUp = 15;
+let labheshLiqBufDown = 15;
 let burstEnabled = false;
 let burstMinBody = 10;
 let burstRatePts = 1.5;
@@ -920,6 +932,9 @@ export function getWatchdogSettings(): WatchdogSettings {
     sumeshTriggerPts,
     sumeshSlPoints,
     sumeshSlHoldSec,
+    sumeshLiqEnabled,
+    sumeshLiqBufUp,
+    sumeshLiqBufDown,
     sureshEnabled,
     sureshMinBody,
     sureshTriggerPts,
@@ -933,6 +948,9 @@ export function getWatchdogSettings(): WatchdogSettings {
     labheshSustainSec,
     labheshSlPoints,
     labheshSlHoldSec,
+    labheshLiqEnabled,
+    labheshLiqBufUp,
+    labheshLiqBufDown,
     burstEnabled,
     burstMinBody,
     burstRatePts,
@@ -1053,6 +1071,15 @@ export function setWatchdogSettings(settings: Partial<WatchdogSettings>) {
   if (typeof settings.sumeshSlHoldSec === "number" && Number.isFinite(settings.sumeshSlHoldSec)) {
     sumeshSlHoldSec = Math.max(1, Math.round(settings.sumeshSlHoldSec));
   }
+  if (typeof settings.sumeshLiqEnabled === "boolean") {
+    sumeshLiqEnabled = settings.sumeshLiqEnabled;
+  }
+  if (typeof settings.sumeshLiqBufUp === "number" && Number.isFinite(settings.sumeshLiqBufUp)) {
+    sumeshLiqBufUp = Math.max(0, settings.sumeshLiqBufUp);
+  }
+  if (typeof settings.sumeshLiqBufDown === "number" && Number.isFinite(settings.sumeshLiqBufDown)) {
+    sumeshLiqBufDown = Math.max(0, settings.sumeshLiqBufDown);
+  }
   if (typeof settings.sureshEnabled === "boolean") {
     sureshEnabled = settings.sureshEnabled;
   }
@@ -1091,6 +1118,15 @@ export function setWatchdogSettings(settings: Partial<WatchdogSettings>) {
   }
   if (typeof settings.labheshSlHoldSec === "number" && Number.isFinite(settings.labheshSlHoldSec)) {
     labheshSlHoldSec = Math.max(1, Math.round(settings.labheshSlHoldSec));
+  }
+  if (typeof settings.labheshLiqEnabled === "boolean") {
+    labheshLiqEnabled = settings.labheshLiqEnabled;
+  }
+  if (typeof settings.labheshLiqBufUp === "number" && Number.isFinite(settings.labheshLiqBufUp)) {
+    labheshLiqBufUp = Math.max(0, settings.labheshLiqBufUp);
+  }
+  if (typeof settings.labheshLiqBufDown === "number" && Number.isFinite(settings.labheshLiqBufDown)) {
+    labheshLiqBufDown = Math.max(0, settings.labheshLiqBufDown);
   }
   if (typeof settings.burstEnabled === "boolean") {
     burstEnabled = settings.burstEnabled;
@@ -1537,6 +1573,9 @@ function loadState() {
       if (typeof data.sumeshTriggerPts === "number" && Number.isFinite(data.sumeshTriggerPts)) sumeshTriggerPts = Math.max(0, data.sumeshTriggerPts);
       if (typeof data.sumeshSlPoints === "number" && Number.isFinite(data.sumeshSlPoints)) sumeshSlPoints = Math.max(0, data.sumeshSlPoints);
       if (typeof data.sumeshSlHoldSec === "number" && Number.isFinite(data.sumeshSlHoldSec)) sumeshSlHoldSec = Math.max(1, Math.round(data.sumeshSlHoldSec));
+      if (typeof data.sumeshLiqEnabled === "boolean") sumeshLiqEnabled = data.sumeshLiqEnabled;
+      if (typeof data.sumeshLiqBufUp === "number" && Number.isFinite(data.sumeshLiqBufUp)) sumeshLiqBufUp = Math.max(0, data.sumeshLiqBufUp);
+      if (typeof data.sumeshLiqBufDown === "number" && Number.isFinite(data.sumeshLiqBufDown)) sumeshLiqBufDown = Math.max(0, data.sumeshLiqBufDown);
       if (typeof data.sureshEnabled === "boolean") sureshEnabled = data.sureshEnabled;
       if (typeof data.sureshMinBody === "number" && Number.isFinite(data.sureshMinBody)) sureshMinBody = Math.max(1, data.sureshMinBody);
       if (typeof data.sureshTriggerPts === "number" && Number.isFinite(data.sureshTriggerPts)) sureshTriggerPts = Math.max(0, data.sureshTriggerPts);
@@ -1550,6 +1589,9 @@ function loadState() {
       if (typeof data.labheshSustainSec === "number" && Number.isFinite(data.labheshSustainSec)) labheshSustainSec = Math.max(1, Math.round(data.labheshSustainSec));
       if (typeof data.labheshSlPoints === "number" && Number.isFinite(data.labheshSlPoints)) labheshSlPoints = Math.max(0, data.labheshSlPoints);
       if (typeof data.labheshSlHoldSec === "number" && Number.isFinite(data.labheshSlHoldSec)) labheshSlHoldSec = Math.max(1, Math.round(data.labheshSlHoldSec));
+      if (typeof data.labheshLiqEnabled === "boolean") labheshLiqEnabled = data.labheshLiqEnabled;
+      if (typeof data.labheshLiqBufUp === "number" && Number.isFinite(data.labheshLiqBufUp)) labheshLiqBufUp = Math.max(0, data.labheshLiqBufUp);
+      if (typeof data.labheshLiqBufDown === "number" && Number.isFinite(data.labheshLiqBufDown)) labheshLiqBufDown = Math.max(0, data.labheshLiqBufDown);
       if (typeof data.burstEnabled === "boolean") burstEnabled = data.burstEnabled;
       if (typeof data.burstMinBody === "number" && Number.isFinite(data.burstMinBody)) burstMinBody = Math.max(1, data.burstMinBody);
       if (typeof data.burstRatePts === "number" && Number.isFinite(data.burstRatePts)) burstRatePts = Math.max(0.1, data.burstRatePts);
@@ -1675,6 +1717,9 @@ function persistState() {
       sumeshTriggerPts,
       sumeshSlPoints,
       sumeshSlHoldSec,
+      sumeshLiqEnabled,
+      sumeshLiqBufUp,
+      sumeshLiqBufDown,
       sureshEnabled,
       sureshMinBody,
       sureshTriggerPts,
@@ -1688,6 +1733,9 @@ function persistState() {
       labheshSustainSec,
       labheshSlPoints,
       labheshSlHoldSec,
+      labheshLiqEnabled,
+      labheshLiqBufUp,
+      labheshLiqBufDown,
       burstEnabled,
       burstMinBody,
       burstRatePts,
@@ -5296,6 +5344,7 @@ function checkLabheshScalpWatchdog(ltpMap: Record<string, number>) {
   if (lastLabheshSeenBucket !== bucketKey) {
     lastLabheshSeenBucket = bucketKey;
     labheshArm = null;
+    labheshLiqHold = null;
     labheshSustainStart = null;
     labheshSustainSide = null;
 
@@ -5341,6 +5390,22 @@ function checkLabheshScalpWatchdog(ltpMap: Record<string, number>) {
   }
   if (Date.now() - labheshSustainStart! < labheshSustainSec * 1000) return;
 
+  // Liquidity respect — same ±buf hold rule as Sumesh.
+  if (labheshLiqEnabled && (labheshLiqBufUp > 0 || labheshLiqBufDown > 0)) {
+    const g = liquidityGate(sideNow, niftyLtp, labheshLiqBufUp,
+      labheshLiqBufDown, completedFiveMin, labheshLiqHold);
+    labheshLiqHold = g.hold;
+    if (g.blocked) {
+      const clearAt = sideNow === "CE" ? g.blockedAt! + labheshLiqBufUp : g.blockedAt! - labheshLiqBufDown;
+      const msg = `LABHESH SCALP held — liquidity ${sideNow === "CE" ? "swing-high" : "swing-low"} ${g.blockedAt!.toFixed(1)} within −${labheshLiqBufDown}/+${labheshLiqBufUp} pts of ${niftyLtp.toFixed(1)}; holds until ${clearAt.toFixed(1)}`;
+      console.log(`[labhesh-scalp] ${msg}`);
+      for (const t of watchList) {
+        if (t.symbol.endsWith(sideNow)) logSym(t.symbol, msg);
+      }
+      return;
+    }
+  }
+
   for (const t of watchList) {
     if (!t.symbol.endsWith(sideNow)) continue;
     const hist = symbolPriceHistory[t.symbol] || [];
@@ -5372,6 +5437,7 @@ function checkLabheshScalpWatchdog(ltpMap: Record<string, number>) {
     lastLabheshFiredBucket = bucketKey;
     labheshCooldown = { side: sideNow, bucket: bucketKey };
     labheshArm = null;
+    labheshLiqHold = null;
     break;
   }
 }
@@ -5560,6 +5626,81 @@ function resampleNifty5Min(candles: NiftyCandle[]): NiftyCandle[] {
   return out;
 }
 
+// Latched liquidity hold per scalp — once the trigger lands inside a
+// liquidity band it stays held until price clears the level + buffer.
+let sumeshLiqHold: { side: "CE" | "PE"; level: number } | null = null;
+let labheshLiqHold: { side: "CE" | "PE"; level: number } | null = null;
+
+// Armed swing levels from 5-min candles — same math as computeLiquiditySwings
+// in strategy-chart.ts, kept local so lightweight-charts stays out of the
+// server bundle.
+type LiqLevel = { dir: "high" | "low"; level: number; crossed: boolean };
+function scalpLiquidityLevels(candles: NiftyCandle[], length = 14): LiqLevel[] {
+  const n = candles.length;
+  const out: LiqLevel[] = [];
+  if (n === 0) return out;
+  const strict = (p: number, key: "high" | "low") => {
+    const v = candles[p][key];
+    for (let i = p - length; i <= p + length; i++) {
+      if (i === p) continue;
+      if (key === "high" ? candles[i][key] >= v : candles[i][key] <= v) return false;
+    }
+    return true;
+  };
+  type St = { top: number; btm: number; count: number; crossed: boolean };
+  const emit = (st: St | null, dir: "high" | "low") => {
+    if (!st) return;
+    out.push({ dir, level: dir === "high" ? st.top : st.btm, crossed: st.crossed });
+  };
+  let ph: St | null = null;
+  let pl: St | null = null;
+  for (let i = 0; i < n; i++) {
+    const p = i - length;
+    const newPH = p >= length && strict(p, "high");
+    const newPL = p >= length && strict(p, "low");
+    const lag = p >= 0 ? candles[p] : null;
+    if (ph) {
+      if (newPH) emit(ph, "high");
+      else if (lag && lag.low < ph.top && lag.high > ph.btm) ph.count++;
+    }
+    if (pl) {
+      if (newPL) emit(pl, "low");
+      else if (lag && lag.low < pl.top && lag.high > pl.btm) pl.count++;
+    }
+    if (newPH) {
+      const pc = candles[p];
+      ph = { top: pc.high, btm: Math.max(pc.open, pc.close), count: 0, crossed: false };
+    } else if (ph && !ph.crossed && candles[i].close > ph.top) ph.crossed = true;
+    if (newPL) {
+      const pc = candles[p];
+      pl = { top: Math.min(pc.open, pc.close), btm: pc.low, count: 0, crossed: false };
+    } else if (pl && !pl.crossed && candles[i].close < pl.btm) pl.crossed = true;
+  }
+  emit(ph, "high");
+  emit(pl, "low");
+  return out;
+}
+
+// Returns the updated hold + whether the trigger is blocked this tick.
+function liquidityGate(
+  side: "CE" | "PE",
+  ltp: number,
+  bufUp: number,
+  bufDown: number,
+  candles: NiftyCandle[],
+  hold: { side: "CE" | "PE"; level: number } | null
+): { hold: { side: "CE" | "PE"; level: number } | null; blocked: boolean; blockedAt: number | null } {
+  const cleared = (lv: number) => (side === "CE" ? ltp > lv + bufUp : ltp < lv - bufDown);
+  if (hold && (hold.side !== side || cleared(hold.level))) hold = null;
+  if (hold) return { hold, blocked: true, blockedAt: hold.level };
+  const dir = side === "CE" ? "high" : "low";
+  const lv = scalpLiquidityLevels(candles)
+    .filter((x) => x.dir === dir && !x.crossed && ltp >= x.level - bufDown && ltp <= x.level + bufUp)
+    .sort((a, b) => Math.abs(ltp - a.level) - Math.abs(ltp - b.level))[0]?.level;
+  if (lv === undefined) return { hold: null, blocked: false, blockedAt: null };
+  return { hold: { side, level: lv }, blocked: true, blockedAt: lv };
+}
+
 function checkSumeshScalpWatchdog(ltpMap: Record<string, number>) {
   if (!watchdogEnabled || !scalpingEnabled || !sumeshEnabled) return;
 
@@ -5601,6 +5742,7 @@ function checkSumeshScalpWatchdog(ltpMap: Record<string, number>) {
   if (lastSumeshSeenBucket !== bucketKey) {
     lastSumeshSeenBucket = bucketKey;
     sumeshArm = null;
+    sumeshLiqHold = null;
 
     const n = completedFiveMin.length;
     const c1 = n >= 2 ? completedFiveMin[n - 2] : null;
@@ -5666,6 +5808,23 @@ function checkSumeshScalpWatchdog(ltpMap: Record<string, number>) {
   }
   if (!gate) return;
 
+  // Liquidity respect — a trigger landing within ±buf of an armed swing
+  // level on the trade side holds until price clears the level + buffer.
+  if (sumeshLiqEnabled && (sumeshLiqBufUp > 0 || sumeshLiqBufDown > 0)) {
+    const g = liquidityGate(sumeshArm.side, niftyLtp, sumeshLiqBufUp,
+      sumeshLiqBufDown, completedFiveMin, sumeshLiqHold);
+    sumeshLiqHold = g.hold;
+    if (g.blocked) {
+      const clearAt = sumeshArm.side === "CE" ? g.blockedAt! + sumeshLiqBufUp : g.blockedAt! - sumeshLiqBufDown;
+      const msg = `SUMESH SCALP held — liquidity ${sumeshArm.side === "CE" ? "swing-high" : "swing-low"} ${g.blockedAt!.toFixed(1)} within −${sumeshLiqBufDown}/+${sumeshLiqBufUp} pts of ${niftyLtp.toFixed(1)}; holds until ${clearAt.toFixed(1)}`;
+      console.log(`[sumesh-scalp] ${msg}`);
+      for (const t of watchList) {
+        if (t.symbol.endsWith(sumeshArm.side)) logSym(t.symbol, msg);
+      }
+      return;
+    }
+  }
+
   for (const t of watchList) {
     if (!t.symbol.endsWith(sumeshArm.side)) continue;
     const hist = symbolPriceHistory[t.symbol] || [];
@@ -5698,6 +5857,7 @@ function checkSumeshScalpWatchdog(ltpMap: Record<string, number>) {
     lastSumeshFiredBucket = bucketKey;
     sumeshCooldown = { side: sumeshArm.side, bucket: bucketKey };
     sumeshArm = null;
+    sumeshLiqHold = null;
     break;
   }
 }

@@ -146,6 +146,9 @@ export default function SettingsPopup({ open, onClose }: Props) {
   const sumeshTriggerPts = watchdogSettings.sumeshTriggerPts;
   const sumeshSlPoints = watchdogSettings.sumeshSlPoints;
   const sumeshSlHoldSec = watchdogSettings.sumeshSlHoldSec;
+  const sumeshLiqEnabled = watchdogSettings.sumeshLiqEnabled;
+  const sumeshLiqBufUp = watchdogSettings.sumeshLiqBufUp;
+  const sumeshLiqBufDown = watchdogSettings.sumeshLiqBufDown;
   const sureshEnabled = watchdogSettings.sureshEnabled;
   const sureshMinBody = watchdogSettings.sureshMinBody;
   const sureshTriggerPts = watchdogSettings.sureshTriggerPts;
@@ -159,6 +162,9 @@ export default function SettingsPopup({ open, onClose }: Props) {
   const labheshSustainSec = watchdogSettings.labheshSustainSec;
   const labheshSlPoints = watchdogSettings.labheshSlPoints;
   const labheshSlHoldSec = watchdogSettings.labheshSlHoldSec;
+  const labheshLiqEnabled = watchdogSettings.labheshLiqEnabled;
+  const labheshLiqBufUp = watchdogSettings.labheshLiqBufUp;
+  const labheshLiqBufDown = watchdogSettings.labheshLiqBufDown;
   const burstEnabled = watchdogSettings.burstEnabled;
   const burstMinBody = watchdogSettings.burstMinBody;
   const burstRatePts = watchdogSettings.burstRatePts;
@@ -291,6 +297,9 @@ export default function SettingsPopup({ open, onClose }: Props) {
             sumeshTriggerPts: typeof data.sumeshTriggerPts === "number" ? data.sumeshTriggerPts : 5,
             sumeshSlPoints: typeof data.sumeshSlPoints === "number" ? data.sumeshSlPoints : 8,
             sumeshSlHoldSec: typeof data.sumeshSlHoldSec === "number" ? data.sumeshSlHoldSec : 80,
+            sumeshLiqEnabled: Boolean(data.sumeshLiqEnabled),
+            sumeshLiqBufUp: typeof data.sumeshLiqBufUp === "number" ? data.sumeshLiqBufUp : 15,
+            sumeshLiqBufDown: typeof data.sumeshLiqBufDown === "number" ? data.sumeshLiqBufDown : 15,
             sureshEnabled: Boolean(data.sureshEnabled),
             sureshMinBody: typeof data.sureshMinBody === "number" ? data.sureshMinBody : 20,
             sureshTriggerPts: typeof data.sureshTriggerPts === "number" ? data.sureshTriggerPts : 5,
@@ -304,6 +313,9 @@ export default function SettingsPopup({ open, onClose }: Props) {
             labheshSustainSec: typeof data.labheshSustainSec === "number" ? data.labheshSustainSec : 30,
             labheshSlPoints: typeof data.labheshSlPoints === "number" ? data.labheshSlPoints : 8,
             labheshSlHoldSec: typeof data.labheshSlHoldSec === "number" ? data.labheshSlHoldSec : 80,
+            labheshLiqEnabled: Boolean(data.labheshLiqEnabled),
+            labheshLiqBufUp: typeof data.labheshLiqBufUp === "number" ? data.labheshLiqBufUp : 15,
+            labheshLiqBufDown: typeof data.labheshLiqBufDown === "number" ? data.labheshLiqBufDown : 15,
             burstEnabled: Boolean(data.burstEnabled),
             burstMinBody: typeof data.burstMinBody === "number" ? data.burstMinBody : 10,
             burstRatePts: typeof data.burstRatePts === "number" ? data.burstRatePts : 1.5,
@@ -506,6 +518,9 @@ export default function SettingsPopup({ open, onClose }: Props) {
           sumeshTriggerPts,
           sumeshSlPoints,
           sumeshSlHoldSec,
+          sumeshLiqEnabled,
+          sumeshLiqBufUp,
+          sumeshLiqBufDown,
           sureshEnabled,
           sureshMinBody,
           sureshTriggerPts,
@@ -519,6 +534,9 @@ export default function SettingsPopup({ open, onClose }: Props) {
           labheshSustainSec,
           labheshSlPoints,
           labheshSlHoldSec,
+          labheshLiqEnabled,
+          labheshLiqBufUp,
+          labheshLiqBufDown,
           burstEnabled,
           burstMinBody,
           burstRatePts,
@@ -570,6 +588,9 @@ export default function SettingsPopup({ open, onClose }: Props) {
     sumeshTriggerPts,
     sumeshSlPoints,
     sumeshSlHoldSec,
+    sumeshLiqEnabled,
+    sumeshLiqBufUp,
+    sumeshLiqBufDown,
     sureshEnabled,
     sureshMinBody,
     sureshTriggerPts,
@@ -583,6 +604,9 @@ export default function SettingsPopup({ open, onClose }: Props) {
     labheshSustainSec,
     labheshSlPoints,
     labheshSlHoldSec,
+    labheshLiqEnabled,
+    labheshLiqBufUp,
+    labheshLiqBufDown,
     burstEnabled,
     burstMinBody,
     burstRatePts,
