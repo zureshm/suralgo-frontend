@@ -1438,3 +1438,209 @@ class PivotPointsPaneView implements IPrimitivePaneView {
     };
   }
 }
+// ─── Liquidity Swings (port of LuxAlgo "Liquidity Swings") ───────────────────
+// Swing areas from confirmed pivot highs/lows. A new pivot high arms a zone
+// [max(open,close) of pivot bar .. high of pivot bar]; bars that trade back
+// into the zone increment the "liquidity" count, the level line at the zone
+// edge extends until price closes through it (then turns dashed and stops).
+// Feed candles carry no volume — labels show the touch count instead.
+export type LiquiditySwing = {
+  dir: "high" | "low";
+  startTime: number;          // pivot bar time
+  top: number;
+  btm: number;
+  level: number;              // ph_top for highs / pl_btm for lows
+  count: number;              // bars that re-entered the zone (lagged like Pine)
+  zoneEndTime: number;        // pivot index + count bars, clamped to data
+  crossed: boolean;
+  levelEndTime: number | null; // cross bar, next-pivot bar, or null = live edge
+  labelText: string;
+};
+
+export function computeLiquiditySwings(
+  candles: { time: number; open: number; high: number; low: number; close: number }[],
+  length = 14,
+  filterValue = 0
+): LiquiditySwing[] {
+  const n = candles.length;
+  const swings: LiquiditySwing[] = [];
+  if (n === 0 || length < 1) return swings;
+
+  const isPH = (p: number) => {
+    if (p < length || p + length >= n + length) return false;
+    const h = candles[p].high;
+    for (let i = p - length; i <= Math.min(p + length, n - 1); i++) if (i !== p && candles[i].high >= h) return false;
+    return true;
+  };
+  const isPL = (p: number) => {
+    if (p < length || p + length >= n + length) return false;
+    const l = candles[p].low;
+    for (let i = p - length; i <= Math.min(p + length, n - 1); i++) if (i !== p && candles[i].low <= l) return false;
+    return true;
+  };
+
+  type St = { top: number; btm: number; x1: number; count: number; crossed: boolean; crossIdx: number };
+  const toTime = (idx: number) => candles[Math.min(Math.max(idx, 0), n - 1)].time as number;
+  const flush = (st: St | null, dir: "high" | "low", endIdx: number | null, keepZero: boolean) => {
+    if (!st) return;
+    if (!keepZero && st.count <= filterValue) return; // line.delete when never activated
+    swings.push({
+      dir,
+      startTime: toTime(st.x1),
+      top: st.top,
+      btm: st.btm,
+      level: dir === "high" ? st.top : st.btm,
+      count: st.count,
+      zoneEndTime: toTime(st.x1 + st.count),
+      crossed: st.crossed,
+      levelEndTime: st.crossed ? toTime(st.crossIdx) : endIdx !== null ? toTime(endIdx) : null,
+      labelText: String(st.count),
+    });
+  };
+
+  let ph: St | null = null;
+  let pl: St | null = null;
+  for (let i = 0; i < n; i++) {
+    const p = i - length; // candidate pivot index, confirmed at bar i
+    const newPH = p >= 0 && isPH(p);
+    const newPL = p >= 0 && isPL(p);
+    const lag = p >= 0 ? candles[p] : null;
+
+    if (ph) {
+      if (newPH) flush(ph, "high", p, false);
+      else if (lag && lag.low < ph.top && lag.high > ph.btm) ph.count++;
+    }
+    if (pl) {
+      if (newPL) flush(pl, "low", p, false);
+      else if (lag && lag.low < pl.top && lag.high > pl.btm) pl.count++;
+    }
+
+    if (newPH) {
+      const pc = candles[p];
+      ph = { top: pc.high, btm: Math.max(pc.open, pc.close), x1: p, count: 0, crossed: false, crossIdx: -1 };
+    } else if (ph && !ph.crossed && candles[i].close > ph.top) {
+      ph.crossed = true;
+      ph.crossIdx = i;
+    }
+    if (newPL) {
+      const pc = candles[p];
+      pl = { top: Math.min(pc.open, pc.close), btm: pc.low, x1: p, count: 0, crossed: false, crossIdx: -1 };
+    } else if (pl && !pl.crossed && candles[i].close < pl.btm) {
+      pl.crossed = true;
+      pl.crossIdx = i;
+    }
+  }
+  flush(ph, "high", null, true);
+  flush(pl, "low", null, true);
+  return swings;
+}
+
+export class LiquiditySwingsPrimitive implements ISeriesPrimitive<Time> {
+  private _timeScale: ITimeScaleApi<Time> | null = null;
+  private _series: ISeriesApi<"Candlestick"> | null = null;
+  private _requestUpdate: (() => void) | null = null;
+  private _swings: LiquiditySwing[] = [];
+  private _topCss = "#dc2626";
+  private _btmCss = "#14b8a6";
+  private _paneViews: IPrimitivePaneView[];
+
+  constructor() {
+    this._paneViews = [new LiquiditySwingsPaneView(this)];
+  }
+
+  setColors(top: string, btm: string) {
+    if (top) this._topCss = top;
+    if (btm) this._btmCss = btm;
+    this._requestUpdate?.();
+  }
+
+  setData(swings: LiquiditySwing[]) {
+    this._swings = swings;
+    this._requestUpdate?.();
+  }
+
+  attached(param: SeriesAttachedParameter<Time>) {
+    this._timeScale = param.chart.timeScale();
+    this._series = param.series as ISeriesApi<"Candlestick">;
+    this._requestUpdate = param.requestUpdate;
+  }
+
+  detached() {
+    this._timeScale = null;
+    this._series = null;
+  }
+
+  paneViews() {
+    return this._paneViews;
+  }
+
+  drawOverlay(ctx: CanvasRenderingContext2D) {
+    const ts = this._timeScale;
+    const series = this._series;
+    if (!ts || !series) return;
+    const rightEdge = ts.width();
+    ctx.font = "9px sans-serif";
+    ctx.lineWidth = 1;
+    const last = this._swings.length - 1;
+
+    for (let i = 0; i <= last; i++) {
+      const s = this._swings[i];
+      const color = s.dir === "high" ? this._topCss : this._btmCss;
+      const x1 = ts.timeToCoordinate(s.startTime as Time);
+      if (x1 === null) continue;
+      const yTop = series.priceToCoordinate(s.top);
+      const yBtm = series.priceToCoordinate(s.btm);
+      const yLvl = series.priceToCoordinate(s.level);
+      if (yTop === null || yBtm === null || yLvl === null) continue;
+
+      // Zone box: pivot bar → pivot+count bars (the swept liquidity zone).
+      if (s.count > 0) {
+        const xz2 = ts.timeToCoordinate(s.zoneEndTime as Time) ?? rightEdge;
+        ctx.fillStyle = hexToRgba(color, 0.28);
+        ctx.fillRect(x1, Math.min(yTop, yBtm), Math.max(xz2 - x1, 1), Math.max(Math.abs(yBtm - yTop), 1));
+      } else if (i >= last - 1 && !s.crossed) {
+        // Latest active swing area — faint box out to the chart edge.
+        ctx.fillStyle = hexToRgba(color, 0.1);
+        ctx.fillRect(x1, Math.min(yTop, yBtm), Math.max(rightEdge - x1, 1), Math.max(Math.abs(yBtm - yTop), 1));
+      }
+
+      // Level line at the zone edge — solid while armed, dashed once crossed.
+      const x2 = s.levelEndTime !== null ? ts.timeToCoordinate(s.levelEndTime as Time) : null;
+      const endX = x2 ?? rightEdge;
+      if (endX > x1) {
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = s.count > 0 ? 0.9 : 0.35;
+        ctx.setLineDash(s.crossed ? [4, 3] : []);
+        ctx.beginPath();
+        ctx.moveTo(x1, yLvl);
+        ctx.lineTo(endX, yLvl);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      }
+
+      // Touch-count label (volume label in the original — no volume on our feed).
+      if (s.count > 0) {
+        ctx.fillStyle = color;
+        ctx.textAlign = "center";
+        ctx.fillText(s.labelText, x1 + 4, s.dir === "high" ? yTop - 4 : yBtm + 11);
+        ctx.textAlign = "left";
+      }
+    }
+  }
+}
+
+class LiquiditySwingsPaneView implements IPrimitivePaneView {
+  constructor(private _source: LiquiditySwingsPrimitive) {}
+
+  renderer(): IPrimitivePaneRenderer {
+    const source = this._source;
+    return {
+      draw(target) {
+        target.useMediaCoordinateSpace(({ context: ctx }) => {
+          source.drawOverlay(ctx);
+        });
+      },
+    };
+  }
+}

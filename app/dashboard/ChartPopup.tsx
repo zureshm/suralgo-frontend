@@ -20,6 +20,8 @@ import {
   calculateDailyPivots,
   PivotDayOhlc,
   PivotPointsPrimitive,
+  computeLiquiditySwings,
+  LiquiditySwingsPrimitive,
 } from "@/lib/strategy-chart";
 
 interface NumericFieldProps extends Omit<React.ComponentProps<"input">, "value" | "onChange"> {
@@ -101,7 +103,7 @@ export default function ChartPopup({ open, onClose }: Props) {
   const [spinning, setSpinning] = useState(false);
   const chartRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const chartInstances = useRef<Record<string, IChartApi>>({});
-  const seriesInstances = useRef<Record<string, { main: ISeriesApi<"Candlestick">; ema1: ISeriesApi<"Line">; ema2: ISeriesApi<"Line">; markerPlugin: ISeriesMarkersPluginApi<Time>; labelPlugin: UTBotLabelsPrimitive; pivotPlugin: PivotPointsPrimitive }>>({});
+  const seriesInstances = useRef<Record<string, { main: ISeriesApi<"Candlestick">; ema1: ISeriesApi<"Line">; ema2: ISeriesApi<"Line">; markerPlugin: ISeriesMarkersPluginApi<Time>; labelPlugin: UTBotLabelsPrimitive; pivotPlugin: PivotPointsPrimitive; lsPlugin: LiquiditySwingsPrimitive }>>({});
   const symbolPivotDays = useRef<Record<string, Map<number, PivotDayOhlc>>>({});
 
   // Nifty50 live chart state
@@ -109,7 +111,7 @@ export default function ChartPopup({ open, onClose }: Props) {
   const [nifty50Connected, setNifty50Connected] = useState(false);
   const nifty50ChartRef = useRef<HTMLDivElement | null>(null);
   const nifty50ChartInstance = useRef<IChartApi | null>(null);
-  const nifty50SeriesInstance = useRef<{ main: ISeriesApi<"Candlestick">; ema1: ISeriesApi<"Line">; ema2: ISeriesApi<"Line">; labelPlugin: UTBotLabelsPrimitive; pivotPlugin: PivotPointsPrimitive } | null>(null);
+  const nifty50SeriesInstance = useRef<{ main: ISeriesApi<"Candlestick">; ema1: ISeriesApi<"Line">; ema2: ISeriesApi<"Line">; labelPlugin: UTBotLabelsPrimitive; pivotPlugin: PivotPointsPrimitive; lsPlugin: LiquiditySwingsPrimitive } | null>(null);
   const niftyPivotDays = useRef<Map<number, PivotDayOhlc>>(new Map());
 
   // Indicators state
@@ -243,6 +245,14 @@ export default function ChartPopup({ open, onClose }: Props) {
     typeof window !== "undefined" && localStorage.getItem("strategy_pivot_enabled") === "true"
   );
 
+  // Liquidity swings (LuxAlgo port)
+  const [lsEnabled, setLsEnabled] = useState(() =>
+    typeof window !== "undefined" && localStorage.getItem("nifty_liq_swing_enabled") === "true"
+  );
+  const [sLsEnabled, setSLsEnabled] = useState(() =>
+    typeof window !== "undefined" && localStorage.getItem("strategy_liq_swing_enabled") === "true"
+  );
+
   // Strategy chart indicator settings (separate from NIFTY)
   const [strategyIndicatorsOpen, setStrategyIndicatorsOpen] = useState(false);
   const [sEma1Enabled, setSEma1Enabled] = useState(() => {
@@ -361,6 +371,8 @@ export default function ChartPopup({ open, onClose }: Props) {
     localStorage.setItem("nifty_timeframe", String(niftyTf));
     localStorage.setItem("nifty_pivot_enabled", String(pivotEnabled));
     localStorage.setItem("strategy_pivot_enabled", String(sPivotEnabled));
+    localStorage.setItem("nifty_liq_swing_enabled", String(lsEnabled));
+    localStorage.setItem("strategy_liq_swing_enabled", String(sLsEnabled));
 
     localStorage.setItem("strategy_ema1_enabled", String(sEma1Enabled));
     localStorage.setItem("strategy_ema1_period", String(sEma1Period));
@@ -383,7 +395,7 @@ export default function ChartPopup({ open, onClose }: Props) {
     utbot1Enabled, utbot1Key, utbot1Atr,
     utbot2Enabled, utbot2Key, utbot2Atr,
     utbot3Enabled, utbot3Key, utbot3Atr,
-    heikenAshi, niftyHeikenAshi, niftyTf, pivotEnabled, sPivotEnabled,
+    heikenAshi, niftyHeikenAshi, niftyTf, pivotEnabled, sPivotEnabled, lsEnabled, sLsEnabled,
     sEma1Enabled, sEma1Period, sEma2Enabled, sEma2Period,
     sUtbot1Enabled, sUtbot1Key, sUtbot1Atr,
     sUtbot2Enabled, sUtbot2Key, sUtbot2Atr,
@@ -547,12 +559,14 @@ export default function ChartPopup({ open, onClose }: Props) {
       series.attachPrimitive(labelPlugin);
       const pivotPlugin = new PivotPointsPrimitive();
       series.attachPrimitive(pivotPlugin);
+      const lsPlugin = new LiquiditySwingsPrimitive();
+      series.attachPrimitive(lsPlugin);
 
       nifty50ChartInstance.current = chart;
-      nifty50SeriesInstance.current = { main: series, ema1, ema2, labelPlugin, pivotPlugin };
+      nifty50SeriesInstance.current = { main: series, ema1, ema2, labelPlugin, pivotPlugin, lsPlugin };
     }
 
-    const { main, ema1, ema2, labelPlugin, pivotPlugin } = nifty50SeriesInstance.current!;
+    const { main, ema1, ema2, labelPlugin, pivotPlugin, lsPlugin } = nifty50SeriesInstance.current!;
 
     const mapped = allCandles
       .filter((c) => isValidCandle(c))
@@ -575,6 +589,7 @@ export default function ChartPopup({ open, onClose }: Props) {
       const displayCandles = niftyHeikenAshi ? toHeikenAshi(tfCandles) : tfCandles;
       main.setData(displayCandles);
       pivotPlugin.setData(pivotEnabled ? calculateDailyPivots(tfCandles, niftyPivotDays.current) : []);
+      lsPlugin.setData(lsEnabled ? computeLiquiditySwings(tfCandles) : []);
 
       // EMA overlays (computed on displayed candles — HA closes in Heiken Ashi mode)
       const closePrices = displayCandles.map(c => c.close);
@@ -639,7 +654,7 @@ export default function ChartPopup({ open, onClose }: Props) {
   }, [nifty50Data, ema1Enabled, ema1Period, ema2Enabled, ema2Period, 
       utbot1Enabled, utbot1Key, utbot1Atr, 
       utbot2Enabled, utbot2Key, utbot2Atr, 
-      utbot3Enabled, utbot3Key, utbot3Atr, niftyHeikenAshi, niftyTf, pivotEnabled]);
+      utbot3Enabled, utbot3Key, utbot3Atr, niftyHeikenAshi, niftyTf, pivotEnabled, lsEnabled]);
 
   // Clean up Nifty50 chart on close
   useEffect(() => {
@@ -743,12 +758,14 @@ export default function ChartPopup({ open, onClose }: Props) {
         main.attachPrimitive(labelPlugin);
         const pivotPlugin = new PivotPointsPrimitive();
         main.attachPrimitive(pivotPlugin);
+        const lsPlugin = new LiquiditySwingsPrimitive();
+        main.attachPrimitive(lsPlugin);
 
         chartInstances.current[symbol] = chart;
-        seriesInstances.current[symbol] = { main, ema1, ema2, markerPlugin: createSeriesMarkers(main), labelPlugin, pivotPlugin };
+        seriesInstances.current[symbol] = { main, ema1, ema2, markerPlugin: createSeriesMarkers(main), labelPlugin, pivotPlugin, lsPlugin };
       }
 
-      const { main, ema1, ema2, markerPlugin, labelPlugin, pivotPlugin } = seriesInstances.current[symbol];
+      const { main, ema1, ema2, markerPlugin, labelPlugin, pivotPlugin, lsPlugin } = seriesInstances.current[symbol];
       main.applyOptions(niftySignalBindings[symbol] ? FAKE_CANDLE_COLORS : REAL_CANDLE_COLORS);
 
       // Filter invalid times, deduplicate, and sort ascending
@@ -774,6 +791,7 @@ export default function ChartPopup({ open, onClose }: Props) {
         main.setData(displayCandles);
         if (!symbolPivotDays.current[symbol]) symbolPivotDays.current[symbol] = new Map();
         pivotPlugin.setData(sPivotEnabled ? calculateDailyPivots(validCandles, symbolPivotDays.current[symbol]) : []);
+        lsPlugin.setData(sLsEnabled ? computeLiquiditySwings(validCandles) : []);
 
         // EMA lines (computed on displayed candles — HA closes in Heiken Ashi mode)
         const closePrices = displayCandles.map(c => c.close);
@@ -827,7 +845,7 @@ export default function ChartPopup({ open, onClose }: Props) {
         );
       }
     });
-  }, [symbolCandles, activeSymbols, heikenAshi, niftySignalBindings, sPivotEnabled,
+  }, [symbolCandles, activeSymbols, heikenAshi, niftySignalBindings, sPivotEnabled, sLsEnabled,
       sEma1Enabled, sEma1Period, sEma2Enabled, sEma2Period,
       sUtbot1Enabled, sUtbot1Key, sUtbot1Atr,
       sUtbot2Enabled, sUtbot2Key, sUtbot2Atr,
@@ -1151,8 +1169,40 @@ export default function ChartPopup({ open, onClose }: Props) {
                 </div>
               </div>
 
-              {/* Pivot Points (NIFTY live chart) */}
+              {/* Liquidity Swings (NIFTY live chart) */}
               <div className="flex items-center justify-between pt-2" style={{ borderTop: "1px solid rgba(0,0,0,0.05)" }}>
+                <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>LIQ SWING</span>
+                <button
+                  type="button"
+                  onClick={() => setLsEnabled(!lsEnabled)}
+                  style={{
+                    width: 32,
+                    height: 18,
+                    borderRadius: 9,
+                    background: lsEnabled ? "var(--theme-toggle-on, var(--theme-popup-border))" : "var(--theme-toggle-off, var(--theme-popup-field-border))",
+                    position: "relative",
+                    transition: "background 0.2s",
+                    border: "none",
+                    cursor: "pointer",
+                  }}
+                >
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: 2,
+                      left: lsEnabled ? 16 : 2,
+                      width: 14,
+                      height: 14,
+                      borderRadius: "50%",
+                      background: "#fff",
+                      transition: "left 0.2s",
+                    }}
+                  />
+                </button>
+              </div>
+
+              {/* Pivot Points (NIFTY live chart) */}
+              <div className="flex items-center justify-between">
                 <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>PIVOT</span>
                 <button
                   type="button"
@@ -1496,8 +1546,40 @@ export default function ChartPopup({ open, onClose }: Props) {
                     </div>
                   </div>
 
-                  {/* Pivot Points (strategy charts) */}
+                  {/* Liquidity Swings (strategy charts) */}
                   <div className="flex items-center justify-between pt-2" style={{ borderTop: "1px solid rgba(0,0,0,0.05)" }}>
+                    <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>LIQ SWING</span>
+                    <button
+                      type="button"
+                      onClick={() => setSLsEnabled(!sLsEnabled)}
+                      style={{
+                        width: 32,
+                        height: 18,
+                        borderRadius: 9,
+                        background: sLsEnabled ? "var(--theme-toggle-on, var(--theme-popup-border))" : "var(--theme-toggle-off, var(--theme-popup-field-border))",
+                        position: "relative",
+                        transition: "background 0.2s",
+                        border: "none",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <span
+                        style={{
+                          position: "absolute",
+                          top: 2,
+                          left: sLsEnabled ? 16 : 2,
+                          width: 14,
+                          height: 14,
+                          borderRadius: "50%",
+                          background: "#fff",
+                          transition: "left 0.2s",
+                        }}
+                      />
+                    </button>
+                  </div>
+
+                  {/* Pivot Points (strategy charts) */}
+                  <div className="flex items-center justify-between">
                     <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>PIVOT</span>
                     <button
                       type="button"
