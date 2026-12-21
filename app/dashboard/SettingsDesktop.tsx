@@ -158,6 +158,7 @@ export default function SettingsDesktop() {
   const trendJumpSlHoldSec = watchdogSettings.trendJumpSlHoldSec;
   const sumeshEnabled = watchdogSettings.sumeshEnabled;
   const sumeshMinBody = watchdogSettings.sumeshMinBody;
+  const sumeshMinBody2 = watchdogSettings.sumeshMinBody2;
   const sumeshTriggerPts = watchdogSettings.sumeshTriggerPts;
   const sumeshSlPoints = watchdogSettings.sumeshSlPoints;
   const sumeshSlHoldSec = watchdogSettings.sumeshSlHoldSec;
@@ -299,6 +300,7 @@ export default function SettingsDesktop() {
             trendJumpSlHoldSec: typeof data.trendJumpSlHoldSec === "number" ? data.trendJumpSlHoldSec : 80,
             sumeshEnabled: Boolean(data.sumeshEnabled),
             sumeshMinBody: typeof data.sumeshMinBody === "number" ? data.sumeshMinBody : 20,
+            sumeshMinBody2: typeof data.sumeshMinBody2 === "number" ? data.sumeshMinBody2 : 20,
             sumeshTriggerPts: typeof data.sumeshTriggerPts === "number" ? data.sumeshTriggerPts : 5,
             sumeshSlPoints: typeof data.sumeshSlPoints === "number" ? data.sumeshSlPoints : 8,
             sumeshSlHoldSec: typeof data.sumeshSlHoldSec === "number" ? data.sumeshSlHoldSec : 80,
@@ -535,6 +537,7 @@ export default function SettingsDesktop() {
           trendJumpSlHoldSec,
           sumeshEnabled,
           sumeshMinBody,
+          sumeshMinBody2,
           sumeshTriggerPts,
           sumeshSlPoints,
           sumeshSlHoldSec,
@@ -598,6 +601,7 @@ export default function SettingsDesktop() {
     trendJumpSlHoldSec,
     sumeshEnabled,
     sumeshMinBody,
+    sumeshMinBody2,
     sumeshTriggerPts,
     sumeshSlPoints,
     sumeshSlHoldSec,

@@ -46,6 +46,7 @@ let sharedWatchdogSettings = {
   trendJumpSlHoldSec: 80,
   sumeshEnabled: false,
   sumeshMinBody: 20,
+  sumeshMinBody2: 20,
   sumeshTriggerPts: 5,
   sumeshSlPoints: 8,
   sumeshSlHoldSec: 80,

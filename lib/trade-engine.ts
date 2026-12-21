@@ -771,6 +771,7 @@ export interface WatchdogSettings {
   trendJumpSlHoldSec?: number;
   sumeshEnabled?: boolean;
   sumeshMinBody?: number;
+  sumeshMinBody2?: number;
   sumeshTriggerPts?: number;
   sumeshSlPoints?: number;
   sumeshSlHoldSec?: number;
@@ -842,6 +843,7 @@ let trendJumpSlPoints = 8;
 let trendJumpSlHoldSec = 80;
 let sumeshEnabled = false;
 let sumeshMinBody = 20;
+let sumeshMinBody2 = 20;
 let sumeshTriggerPts = 5;
 let sumeshSlPoints = 8;
 let sumeshSlHoldSec = 80;
@@ -914,6 +916,7 @@ export function getWatchdogSettings(): WatchdogSettings {
     trendJumpSlHoldSec,
     sumeshEnabled,
     sumeshMinBody,
+    sumeshMinBody2,
     sumeshTriggerPts,
     sumeshSlPoints,
     sumeshSlHoldSec,
@@ -1037,6 +1040,9 @@ export function setWatchdogSettings(settings: Partial<WatchdogSettings>) {
   }
   if (typeof settings.sumeshMinBody === "number" && Number.isFinite(settings.sumeshMinBody)) {
     sumeshMinBody = Math.max(1, settings.sumeshMinBody);
+  }
+  if (typeof settings.sumeshMinBody2 === "number" && Number.isFinite(settings.sumeshMinBody2)) {
+    sumeshMinBody2 = Math.max(1, settings.sumeshMinBody2);
   }
   if (typeof settings.sumeshTriggerPts === "number" && Number.isFinite(settings.sumeshTriggerPts)) {
     sumeshTriggerPts = Math.max(0, settings.sumeshTriggerPts);
@@ -1527,6 +1533,7 @@ function loadState() {
       if (typeof data.trendJumpSlHoldSec === "number" && Number.isFinite(data.trendJumpSlHoldSec)) trendJumpSlHoldSec = Math.max(1, Math.round(data.trendJumpSlHoldSec));
       if (typeof data.sumeshEnabled === "boolean") sumeshEnabled = data.sumeshEnabled;
       if (typeof data.sumeshMinBody === "number" && Number.isFinite(data.sumeshMinBody)) sumeshMinBody = Math.max(1, data.sumeshMinBody);
+      if (typeof data.sumeshMinBody2 === "number" && Number.isFinite(data.sumeshMinBody2)) sumeshMinBody2 = Math.max(1, data.sumeshMinBody2);
       if (typeof data.sumeshTriggerPts === "number" && Number.isFinite(data.sumeshTriggerPts)) sumeshTriggerPts = Math.max(0, data.sumeshTriggerPts);
       if (typeof data.sumeshSlPoints === "number" && Number.isFinite(data.sumeshSlPoints)) sumeshSlPoints = Math.max(0, data.sumeshSlPoints);
       if (typeof data.sumeshSlHoldSec === "number" && Number.isFinite(data.sumeshSlHoldSec)) sumeshSlHoldSec = Math.max(1, Math.round(data.sumeshSlHoldSec));
@@ -1664,6 +1671,7 @@ function persistState() {
       trendJumpSlHoldSec,
       sumeshEnabled,
       sumeshMinBody,
+      sumeshMinBody2,
       sumeshTriggerPts,
       sumeshSlPoints,
       sumeshSlHoldSec,
@@ -5514,7 +5522,7 @@ function checkBurstScalpWatchdog(ltpMap: Record<string, number>) {
 //     the same direction → BUY.
 //   2nd-candle gate — the last completed 5-min candle alone has a body ≥
 //     sumeshMinBody points. During the live "second" candle, once NIFTY runs
-//     sumeshMinBody + sumeshTriggerPts past that candle's open in the same
+//     sumeshMinBody2 + sumeshTriggerPts past that candle's open in the same
 //     direction → BUY immediately, no 3rd-candle wait.
 // CE on up-momentum, PE on down-momentum. Fires once per 5-min candle; option
 // confirms via premium % off the baseline recorded when the live candle opened.
@@ -5597,16 +5605,19 @@ function checkSumeshScalpWatchdog(ltpMap: Record<string, number>) {
     const n = completedFiveMin.length;
     const c1 = n >= 2 ? completedFiveMin[n - 2] : null;
     const c2 = completedFiveMin[n - 1];
-    const c2Up = c2.close - c2.open >= sumeshMinBody;
-    const c2Dn = c2.open - c2.close >= sumeshMinBody;
+    // Pair roles: candle 1 must clear sumeshMinBody, candle 2 clears
+    // sumeshMinBody2. In the early gate the last completed candle plays the
+    // candle-1 role and the live candle plays candle-2.
+    const c2Up = c2.close - c2.open >= sumeshMinBody2;
+    const c2Dn = c2.open - c2.close >= sumeshMinBody2;
     const c1Up = !!c1 && c1.close - c1.open >= sumeshMinBody;
     const c1Dn = !!c1 && c1.open - c1.close >= sumeshMinBody;
 
     // 3rd-candle gate: a completed same-direction pair arms the ±triggerPts gate.
     const gate3 = (c1Up && c2Up) || (c1Dn && c2Dn);
-    // 2nd-candle gate: the last completed candle alone qualifies — the live
-    // candle is its "second", and a run of minBody+triggerPts fires inside it.
-    const gate2 = c2Up || c2Dn;
+    // 2nd-candle gate: the last completed candle alone qualifies in the
+    // candle-1 role — a run of minBody2+triggerPts fires inside the live one.
+    const gate2 = c2.close - c2.open >= sumeshMinBody || c2.open - c2.close >= sumeshMinBody;
 
     // Cooldown: after a BUY, no re-arm until an opposite-colour candle completes.
     if (sumeshCooldown) {
@@ -5617,7 +5628,7 @@ function checkSumeshScalpWatchdog(ltpMap: Record<string, number>) {
     }
 
     if (!sumeshCooldown && (gate2 || gate3)) {
-      const side = c2Up ? "CE" : "PE";
+      const side = c2.close >= c2.open ? "CE" : "PE";
       const dir = side === "CE" ? 1 : -1;
       const baseline: Record<string, number> = {};
       for (const t of watchList) {
@@ -5629,8 +5640,8 @@ function checkSumeshScalpWatchdog(ltpMap: Record<string, number>) {
       // When both gates armed, the ±triggerPts gate always reaches first, so
       // only log the early gate when the pair didn't arm.
       const armLog = gate3
-        ? `SUMESH SCALP armed (${side}) — 2 consecutive 5-min ${side === "CE" ? "green" : "red"} bodies ≥${sumeshMinBody} pts; trigger = ${side === "CE" ? "+" : "−"}${sumeshTriggerPts} pts off candle open ${liveOpen.toFixed(1)} → ${(liveOpen + dir * sumeshTriggerPts).toFixed(1)}`
-        : `SUMESH SCALP armed (${side}) — 5-min ${side === "CE" ? "green" : "red"} body ≥${sumeshMinBody} pts; early trigger (2nd-candle gate) = ${side === "CE" ? "+" : "−"}${(sumeshMinBody + sumeshTriggerPts).toFixed(1)} pts off candle open ${liveOpen.toFixed(1)} → ${(liveOpen + dir * (sumeshMinBody + sumeshTriggerPts)).toFixed(1)}`;
+        ? `SUMESH SCALP armed (${side}) — 2 consecutive 5-min ${side === "CE" ? "green" : "red"} bodies ≥${sumeshMinBody}/${sumeshMinBody2} pts; trigger = ${side === "CE" ? "+" : "−"}${sumeshTriggerPts} pts off candle open ${liveOpen.toFixed(1)} → ${(liveOpen + dir * sumeshTriggerPts).toFixed(1)}`
+        : `SUMESH SCALP armed (${side}) — 5-min ${side === "CE" ? "green" : "red"} body ≥${sumeshMinBody} pts; early trigger (2nd-candle gate) = ${side === "CE" ? "+" : "−"}${(sumeshMinBody2 + sumeshTriggerPts).toFixed(1)} pts off candle open ${liveOpen.toFixed(1)} → ${(liveOpen + dir * (sumeshMinBody2 + sumeshTriggerPts)).toFixed(1)}`;
       console.log(`[sumesh-scalp] ${armLog}`);
       for (const t of watchList) {
         if (!t.symbol.endsWith(side)) continue;
@@ -5649,9 +5660,9 @@ function checkSumeshScalpWatchdog(ltpMap: Record<string, number>) {
   if (sumeshArm.gate3 && move >= sumeshTriggerPts) {
     gate = "g3";
     trigLevel = sumeshArm.open + dir * sumeshTriggerPts;
-  } else if (sumeshArm.gate2 && move >= sumeshMinBody + sumeshTriggerPts) {
+  } else if (sumeshArm.gate2 && move >= sumeshMinBody2 + sumeshTriggerPts) {
     gate = "g2";
-    trigLevel = sumeshArm.open + dir * (sumeshMinBody + sumeshTriggerPts);
+    trigLevel = sumeshArm.open + dir * (sumeshMinBody2 + sumeshTriggerPts);
   }
   if (!gate) return;
 
@@ -5675,8 +5686,8 @@ function checkSumeshScalpWatchdog(ltpMap: Record<string, number>) {
 
     const sign = sumeshArm.side === "CE" ? "+" : "−";
     const why = gate === "g3"
-      ? `5-min momentum: 2 consecutive ${sumeshArm.side === "CE" ? "green" : "red"} bodies ≥${sumeshMinBody} pts; live candle hit ${trigLevel.toFixed(1)} (${sumeshArm.open.toFixed(1)} ${sign}${sumeshTriggerPts})`
-      : `5-min momentum: 2nd candle itself ran ${sign}${(sumeshMinBody + sumeshTriggerPts).toFixed(1)} pts off open ${sumeshArm.open.toFixed(1)} → hit ${trigLevel.toFixed(1)}, no 3rd-candle wait`;
+      ? `5-min momentum: 2 consecutive ${sumeshArm.side === "CE" ? "green" : "red"} bodies ≥${sumeshMinBody}/${sumeshMinBody2} pts; live candle hit ${trigLevel.toFixed(1)} (${sumeshArm.open.toFixed(1)} ${sign}${sumeshTriggerPts})`
+      : `5-min momentum: 2nd candle itself ran ${sign}${(sumeshMinBody2 + sumeshTriggerPts).toFixed(1)} pts off open ${sumeshArm.open.toFixed(1)} → hit ${trigLevel.toFixed(1)}, no 3rd-candle wait`;
     const logMsg = `WATCHDOG SUMESH SCALPING BUY (${sumeshArm.side} — ${why} at ${niftyLtp.toFixed(1)}; premium +${(((optLtp / base) - 1) * 100).toFixed(1)}% off ₹${base.toFixed(1)}) at ₹${optLtp.toFixed(2)} at ${currentTime}`;
     console.log(`[sumesh-scalp] Triggering BUY for ${t.symbol} — ${logMsg}`);
     if (waitingTrades.some((w) => w.symbol === t.symbol)) {

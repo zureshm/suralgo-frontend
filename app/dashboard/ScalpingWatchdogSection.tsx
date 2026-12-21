@@ -111,6 +111,7 @@ export default function ScalpingWatchdogSection({
   const trendJumpSlHoldSec = scalpSettings.trendJumpSlHoldSec;
   const sumeshEnabled = scalpSettings.sumeshEnabled;
   const sumeshMinBody = scalpSettings.sumeshMinBody;
+  const sumeshMinBody2 = scalpSettings.sumeshMinBody2;
   const sumeshTriggerPts = scalpSettings.sumeshTriggerPts;
   const sumeshSlPoints = scalpSettings.sumeshSlPoints;
   const sumeshSlHoldSec = scalpSettings.sumeshSlHoldSec;
@@ -160,6 +161,7 @@ export default function ScalpingWatchdogSection({
   const onChangeJumpSlHoldSec = (val: number) => updateScalpSettings({ trendJumpSlHoldSec: val });
   const onToggleSumesh = (val: boolean) => updateScalpSettings({ sumeshEnabled: val });
   const onChangeSumeshMinBody = (val: number) => updateScalpSettings({ sumeshMinBody: val });
+  const onChangeSumeshMinBody2 = (val: number) => updateScalpSettings({ sumeshMinBody2: val });
   const onChangeSumeshTriggerPts = (val: number) => updateScalpSettings({ sumeshTriggerPts: val });
   const onChangeSumeshSlPoints = (val: number) => updateScalpSettings({ sumeshSlPoints: val });
   const onChangeSumeshSlHoldSec = (val: number) => updateScalpSettings({ sumeshSlHoldSec: val });
@@ -821,146 +823,205 @@ export default function ScalpingWatchdogSection({
             1-min velocity entry on NIFTY 50
           </span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <label className="flex items-center gap-2 cursor-pointer select-none">
           <span className="text-[10px] font-semibold" style={{ color: burstEnabled ? "#a78bfa" : "var(--theme-popup-label)" }}>
             {burstEnabled ? "On" : "Off"}
           </span>
           <button
             type="button"
-            onClick={() => onToggleBurst(!burstEnabled)}
             disabled={disabled || !scalpingEnabled}
-            className="relative inline-flex h-4 w-7 items-center rounded-full transition-colors disabled:opacity-50"
+            onClick={() => onToggleBurst(!burstEnabled)}
+            className="w-8 h-4 rounded-full p-0.5 transition-colors relative"
             style={{
               background: burstEnabled
                 ? "#a78bfa"
-                : "var(--theme-toggle-off, #4b5563)",
+                : "var(--theme-toggle-off, var(--theme-popup-field-border))",
+              cursor: disabled || !scalpingEnabled ? "not-allowed" : "pointer",
+              opacity: disabled || !scalpingEnabled ? 0.5 : 1,
             }}
           >
-            <span
-              className="inline-block h-3 w-3 rounded-full bg-white transition-transform"
+            <div
+              className="w-3 h-3 rounded-full bg-white transition-transform"
               style={{
                 transform: burstEnabled ? "translateX(16px)" : "translateX(0px)",
-                marginLeft: "2px",
               }}
             />
           </button>
-        </div>
+        </label>
       </div>
-      <div
-        className="space-y-2 rounded-lg border-l-2 pl-2 mt-1"
-        style={{ borderColor: "rgba(139,92,246,0.3)", display: burstEnabled ? undefined : "none" }}
-      >
-        <div className="flex items-center gap-1 text-[10px] flex-wrap" style={{ color: "var(--theme-popup-label)" }}>
-          <span className="font-semibold uppercase tracking-wider text-violet-400">Leg 2</span>
-          <span>next</span>
-          <input
-            type="number"
-            step="0.5"
-            min="0"
-            value={burstNextPts}
-            disabled={disabled || !scalpingEnabled || !burstEnabled}
-            onChange={(e) => onChangeBurstNextPts(Math.max(0, Number(e.target.value) || 0))}
-            className="w-14 rounded border px-1.5 py-0.5 text-[10px] disabled:opacity-50"
-            style={{
-              background: "var(--theme-popup-field-bg)",
-              borderColor: "var(--theme-popup-field-border)",
-              color: "var(--theme-popup-text)",
-            }}
-          />
-          <span>pts</span>
-          <span className="mx-0.5">&middot;</span>
-          <div className="flex items-center gap-1 rounded-md border px-1.5 py-0.5" style={{ borderColor: "var(--theme-popup-border)", background: "var(--theme-popup-field-bg)" }}>
-          <span className="font-semibold uppercase tracking-wider text-violet-400">SL</span>
-          <input
-            type="number"
-            step="0.5"
-            min="0"
-            value={burstSlPoints}
-            disabled={disabled || !scalpingEnabled || !burstEnabled}
-            onChange={(e) => onChangeBurstSlPoints(Math.max(0, Number(e.target.value) || 0))}
-            className="w-14 rounded border px-1.5 py-0.5 text-[10px] disabled:opacity-50"
-            style={{
-              background: "var(--theme-popup-field-bg)",
-              borderColor: "var(--theme-popup-field-border)",
-              color: "var(--theme-popup-text)",
-            }}
-          />
-          <span>pts</span>
-          <span>hold</span>
-          <input
-            type="number"
-            step="1"
-            min="1"
-            value={burstSlHoldSec}
-            disabled={disabled || !scalpingEnabled || !burstEnabled}
-            onChange={(e) => onChangeBurstSlHoldSec(Math.max(1, Math.round(Number(e.target.value) || 80)))}
-            className="w-12 rounded border px-1.5 py-0.5 text-[10px] disabled:opacity-50"
-            style={{
-              background: "var(--theme-popup-field-bg)",
-              borderColor: "var(--theme-popup-field-border)",
-              color: "var(--theme-popup-text)",
-            }}
-          />
-          <span>s</span>
-          </div>
-        </div>
 
-        <div className="space-y-1 text-[10px] leading-snug" style={{ color: "var(--theme-popup-label)" }}>
-          <div>
-            &bull; <span className="font-semibold text-violet-400">Setup:</span> on the live NIFTY 50 <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>1-min</span> candle — any stretch where the price gains{" "}
-            <input
-              type="number"
-              step="0.5"
-              min="1"
-              value={burstMinBody}
-              disabled={disabled || !scalpingEnabled || !burstEnabled}
-              onChange={(e) => onChangeBurstMinBody(Math.max(1, Number(e.target.value) || 10))}
-              className="w-14 rounded border px-1 py-0.5 text-[10px] inline-block align-middle disabled:opacity-50"
-              style={{
-                background: "var(--theme-popup-field-bg)",
-                borderColor: "var(--theme-popup-field-border)",
-                color: "var(--theme-popup-text)",
-              }}
-            />
-            {" "}pts at{" "}
-            <input
-              type="number"
-              step="0.1"
-              min="0.1"
-              value={burstRatePts}
-              disabled={disabled || !scalpingEnabled || !burstEnabled}
-              onChange={(e) => onChangeBurstRatePts(Math.max(0.1, Number(e.target.value) || 1.5))}
-              className="w-14 rounded border px-1 py-0.5 text-[10px] inline-block align-middle disabled:opacity-50"
-              style={{
-                background: "var(--theme-popup-field-bg)",
-                borderColor: "var(--theme-popup-field-border)",
-                color: "var(--theme-popup-text)",
-              }}
-            />
-            {" "}pts per{" "}
-            <input
-              type="number"
-              step="1"
-              min="1"
-              value={burstRateSec}
-              disabled={disabled || !scalpingEnabled || !burstEnabled}
-              onChange={(e) => onChangeBurstRateSec(Math.max(1, Math.round(Number(e.target.value) || 1)))}
-              className="w-12 rounded border px-1 py-0.5 text-[10px] inline-block align-middle disabled:opacity-50"
-              style={{
-                background: "var(--theme-popup-field-bg)",
-                borderColor: "var(--theme-popup-field-border)",
-                color: "var(--theme-popup-text)",
-              }}
-            />
-            {" "}sec or faster — counted from any point of its life. Up-burst → CE; down-burst → PE.
+      <div
+        className="flex flex-col gap-3 pl-3 border-l-2"
+        style={{ borderColor: "rgba(139,92,246,0.35)", display: burstEnabled ? undefined : "none" }}
+      >
+        <div
+          className="p-3 rounded-lg border space-y-3"
+          style={{
+            background: "var(--theme-popup-bg)",
+            borderColor: "var(--theme-popup-field-border)",
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-4">
+            {/* Candle Body — Burst */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                Candle Body:
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={1}
+                  max={999}
+                  value={burstMinBody}
+                  disabled={disabled || !scalpingEnabled || !burstEnabled}
+                  onChange={(e) => onChangeBurstMinBody(Math.max(1, Number(e.target.value) || 10))}
+                  className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  pts
+                </span>
+              </div>
+            </div>
+
+            {/* Growth Rate — Burst */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                Rate:
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0.1}
+                  step={0.1}
+                  value={burstRatePts}
+                  disabled={disabled || !scalpingEnabled || !burstEnabled}
+                  onChange={(e) => onChangeBurstRatePts(Math.max(0.1, Number(e.target.value) || 1.5))}
+                  className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  pts per
+                </span>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={burstRateSec}
+                  disabled={disabled || !scalpingEnabled || !burstEnabled}
+                  onChange={(e) => onChangeBurstRateSec(Math.max(1, Math.round(Number(e.target.value) || 1)))}
+                  className="w-14 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  sec
+                </span>
+              </div>
+            </div>
+
+            {/* Then +pts — Burst */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                Then +:
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  max={999}
+                  value={burstNextPts}
+                  disabled={disabled || !scalpingEnabled || !burstEnabled}
+                  onChange={(e) => onChangeBurstNextPts(Math.max(0, Number(e.target.value) || 5))}
+                  className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  pts
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-4 rounded-md border px-3 py-1.5" style={{ borderColor: "var(--theme-popup-border)", background: "var(--theme-popup-field-bg)" }}>
+            {/* Scalp SL — Burst */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                SL:
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  max={999}
+                  value={burstSlPoints}
+                  disabled={disabled || !scalpingEnabled || !burstEnabled}
+                  onChange={(e) => onChangeBurstSlPoints(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  pts
+                </span>
+              </div>
+            </div>
+
+            {/* SL hold — Burst */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                SL Hold:
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={1}
+                  max={600}
+                  value={burstSlHoldSec}
+                  disabled={disabled || !scalpingEnabled || !burstEnabled}
+                  onChange={(e) => onChangeBurstSlHoldSec(Math.max(1, Math.round(Number(e.target.value) || 80)))}
+                  className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  sec
+                </span>
+              </div>
+            </div>
+            </div>
           </div>
-          <div>
-            &bull; <span className="font-semibold text-violet-400">Trigger:</span> once the body hits{" "}
-            <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>{burstMinBody}</span>{" "}pts in time, the next{" "}
-            <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>{burstNextPts}</span>{" "}pts must arrive at the same pace or faster — but never needs to beat 1 pt/sec → BUY. Slower → the setup dies. Fires once per 1-min candle.
-          </div>
-          <div>
-            &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price when the burst qualified. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{burstSlPoints} pts</span> for {burstSlHoldSec} seconds straight.
+
+          <div className="text-[11px] space-y-1.5" style={{ color: "var(--theme-popup-label)" }}>
+            <div>
+              &bull; <span className="font-semibold text-violet-400">Setup:</span> on NIFTY 50 <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>1-min</span> candles — any stretch inside the live candle where the price gains <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>{burstMinBody}+ pts</span> within ~{(burstMinBody * burstRateSec / burstRatePts).toFixed(0)}s (≥ <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>{burstRatePts} pts per {burstRateSec}s</span>) counts — measured from any point of its life.
+            </div>
+            <div>
+              &bull; <span className="font-semibold text-violet-400">Trigger:</span> the next <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>+{burstNextPts} pts</span> must then arrive at that same pace or faster — but never needs to beat 1 pt/sec → BUY in the candle&apos;s direction. Green burst → CE; red burst → PE. Fires once per 1-min candle.
+            </div>
+            <div>
+              &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price when the burst qualified. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{burstSlPoints} pts</span> for {burstSlHoldSec} seconds straight.
+            </div>
           </div>
         </div>
       </div>
@@ -1195,7 +1256,7 @@ export default function ScalpingWatchdogSection({
             {/* Min Candle Body — Sumesh */}
             <div className="flex items-center gap-2">
               <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
-                Candle Body:
+                Candle 1 Body:
               </span>
               <div className="flex items-center gap-1">
                 <input
@@ -1205,6 +1266,32 @@ export default function ScalpingWatchdogSection({
                   value={sumeshMinBody}
                   disabled={disabled || !scalpingEnabled || !sumeshEnabled}
                   onChange={(e) => onChangeSumeshMinBody(Math.max(1, Number(e.target.value) || 20))}
+                  className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                  style={{
+                    background: "var(--theme-popup-field-bg)",
+                    color: "var(--theme-popup-text)",
+                    borderColor: "var(--theme-popup-field-border)",
+                  }}
+                />
+                <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                  Nifty pts
+                </span>
+              </div>
+            </div>
+
+            {/* Min Candle Body 2 — Sumesh */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                Candle 2 Body:
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={1}
+                  max={999}
+                  value={sumeshMinBody2}
+                  disabled={disabled || !scalpingEnabled || !sumeshEnabled}
+                  onChange={(e) => onChangeSumeshMinBody2(Math.max(1, Number(e.target.value) || 20))}
                   className="w-16 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
                   style={{
                     background: "var(--theme-popup-field-bg)",
@@ -1275,7 +1362,7 @@ export default function ScalpingWatchdogSection({
 
           <div className="text-[11px] space-y-1.5" style={{ color: "var(--theme-popup-label)" }}>
             <div>
-              &bull; <span className="font-semibold text-cyan-400">Setup:</span> on NIFTY 50 <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>5-min</span> candles — two consecutive candles in the same direction, each with a body of <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>{sumeshMinBody}+ pts</span>. Two greens → CE momentum; two reds → PE momentum.
+              &bull; <span className="font-semibold text-cyan-400">Setup:</span> on NIFTY 50 <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>5-min</span> candles — two consecutive candles in the same direction: 1st body ≥ <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>{sumeshMinBody}+ pts</span>, 2nd body ≥ <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>{sumeshMinBody2}+ pts</span>. Two greens → CE momentum; two reds → PE momentum.
             </div>
             <div>
               &bull; <span className="font-semibold text-cyan-400">Trigger:</span> during the next (live) 5-min candle, once NIFTY runs +<input
@@ -1294,7 +1381,7 @@ export default function ScalpingWatchdogSection({
               />{" "}pts past that candle&apos;s open in the same direction → BUY. Fires once per 5-min candle; after a BUY it stays off until an opposite-colour candle completes.
             </div>
             <div>
-              &bull; <span className="font-semibold text-cyan-400">Early gate:</span> if the 2nd candle itself is still live and NIFTY runs <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>{sumeshMinBody} + {sumeshTriggerPts} pts</span> past its open in the same direction → BUY inside the 2nd candle, no 3rd-candle wait.
+              &bull; <span className="font-semibold text-cyan-400">Early gate:</span> if the 2nd candle itself is still live and NIFTY runs <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>{sumeshMinBody2} + {sumeshTriggerPts} pts</span> past its open in the same direction → BUY inside the 2nd candle, no 3rd-candle wait.
             </div>
             <div>
               &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the live candle&apos;s open. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{sumeshSlPoints} pts</span> for {sumeshSlHoldSec} seconds straight.
