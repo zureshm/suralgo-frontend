@@ -769,6 +769,10 @@ export interface WatchdogSettings {
   trendJumpMinHealthyBody?: number;
   trendJumpSlPoints?: number;
   trendJumpSlHoldSec?: number;
+  trendJumpLiqEnabled?: boolean;
+  trendJumpLiqBufUp?: number;
+  trendJumpLiqBufDown?: number;
+  trendJumpLiqRejExit?: number;
   sumeshEnabled?: boolean;
   sumeshMinBody?: number;
   sumeshMinBody2?: number;
@@ -778,6 +782,7 @@ export interface WatchdogSettings {
   sumeshLiqEnabled?: boolean;
   sumeshLiqBufUp?: number;
   sumeshLiqBufDown?: number;
+  sumeshLiqRejExit?: number;
   sureshEnabled?: boolean;
   sureshMinBody?: number;
   sureshTriggerPts?: number;
@@ -794,6 +799,7 @@ export interface WatchdogSettings {
   labheshLiqEnabled?: boolean;
   labheshLiqBufUp?: number;
   labheshLiqBufDown?: number;
+  labheshLiqRejExit?: number;
   burstEnabled?: boolean;
   burstMinBody?: number;
   burstRatePts?: number;
@@ -847,6 +853,10 @@ let trendJumpEnabled = false;
 let trendJumpMinHealthyBody = 10;
 let trendJumpSlPoints = 8;
 let trendJumpSlHoldSec = 80;
+let trendJumpLiqEnabled = false;
+let trendJumpLiqBufUp = 15;
+let trendJumpLiqBufDown = 15;
+let trendJumpLiqRejExit = 5;
 let sumeshEnabled = false;
 let sumeshMinBody = 20;
 let sumeshMinBody2 = 20;
@@ -856,6 +866,7 @@ let sumeshSlHoldSec = 80;
 let sumeshLiqEnabled = false;
 let sumeshLiqBufUp = 15;
 let sumeshLiqBufDown = 15;
+let sumeshLiqRejExit = 5;
 let sureshEnabled = false;
 let sureshMinBody = 20;
 let sureshTriggerPts = 5;
@@ -872,6 +883,7 @@ let labheshSlHoldSec = 80;
 let labheshLiqEnabled = false;
 let labheshLiqBufUp = 15;
 let labheshLiqBufDown = 15;
+let labheshLiqRejExit = 5;
 let burstEnabled = false;
 let burstMinBody = 10;
 let burstRatePts = 1.5;
@@ -926,6 +938,10 @@ export function getWatchdogSettings(): WatchdogSettings {
     trendJumpMinHealthyBody,
     trendJumpSlPoints,
     trendJumpSlHoldSec,
+    trendJumpLiqEnabled,
+    trendJumpLiqBufUp,
+    trendJumpLiqBufDown,
+    trendJumpLiqRejExit,
     sumeshEnabled,
     sumeshMinBody,
     sumeshMinBody2,
@@ -935,6 +951,7 @@ export function getWatchdogSettings(): WatchdogSettings {
     sumeshLiqEnabled,
     sumeshLiqBufUp,
     sumeshLiqBufDown,
+    sumeshLiqRejExit,
     sureshEnabled,
     sureshMinBody,
     sureshTriggerPts,
@@ -951,6 +968,7 @@ export function getWatchdogSettings(): WatchdogSettings {
     labheshLiqEnabled,
     labheshLiqBufUp,
     labheshLiqBufDown,
+    labheshLiqRejExit,
     burstEnabled,
     burstMinBody,
     burstRatePts,
@@ -1053,6 +1071,18 @@ export function setWatchdogSettings(settings: Partial<WatchdogSettings>) {
   if (typeof settings.trendJumpSlHoldSec === "number" && Number.isFinite(settings.trendJumpSlHoldSec)) {
     trendJumpSlHoldSec = Math.max(1, Math.round(settings.trendJumpSlHoldSec));
   }
+  if (typeof settings.trendJumpLiqEnabled === "boolean") {
+    trendJumpLiqEnabled = settings.trendJumpLiqEnabled;
+  }
+  if (typeof settings.trendJumpLiqBufUp === "number" && Number.isFinite(settings.trendJumpLiqBufUp)) {
+    trendJumpLiqBufUp = Math.max(0, settings.trendJumpLiqBufUp);
+  }
+  if (typeof settings.trendJumpLiqBufDown === "number" && Number.isFinite(settings.trendJumpLiqBufDown)) {
+    trendJumpLiqBufDown = Math.max(0, settings.trendJumpLiqBufDown);
+  }
+  if (typeof settings.trendJumpLiqRejExit === "number" && Number.isFinite(settings.trendJumpLiqRejExit)) {
+    trendJumpLiqRejExit = Math.max(0, settings.trendJumpLiqRejExit);
+  }
   if (typeof settings.sumeshEnabled === "boolean") {
     sumeshEnabled = settings.sumeshEnabled;
   }
@@ -1079,6 +1109,9 @@ export function setWatchdogSettings(settings: Partial<WatchdogSettings>) {
   }
   if (typeof settings.sumeshLiqBufDown === "number" && Number.isFinite(settings.sumeshLiqBufDown)) {
     sumeshLiqBufDown = Math.max(0, settings.sumeshLiqBufDown);
+  }
+  if (typeof settings.sumeshLiqRejExit === "number" && Number.isFinite(settings.sumeshLiqRejExit)) {
+    sumeshLiqRejExit = Math.max(0, settings.sumeshLiqRejExit);
   }
   if (typeof settings.sureshEnabled === "boolean") {
     sureshEnabled = settings.sureshEnabled;
@@ -1127,6 +1160,9 @@ export function setWatchdogSettings(settings: Partial<WatchdogSettings>) {
   }
   if (typeof settings.labheshLiqBufDown === "number" && Number.isFinite(settings.labheshLiqBufDown)) {
     labheshLiqBufDown = Math.max(0, settings.labheshLiqBufDown);
+  }
+  if (typeof settings.labheshLiqRejExit === "number" && Number.isFinite(settings.labheshLiqRejExit)) {
+    labheshLiqRejExit = Math.max(0, settings.labheshLiqRejExit);
   }
   if (typeof settings.burstEnabled === "boolean") {
     burstEnabled = settings.burstEnabled;
@@ -1567,6 +1603,10 @@ function loadState() {
       trendJumpMinHealthyBody = typeof data.trendJumpMinHealthyBody === "number" && Number.isFinite(data.trendJumpMinHealthyBody) ? Math.max(1, data.trendJumpMinHealthyBody) : scalpingMinHealthyBody;
       if (typeof data.trendJumpSlPoints === "number" && Number.isFinite(data.trendJumpSlPoints)) trendJumpSlPoints = Math.max(0, data.trendJumpSlPoints);
       if (typeof data.trendJumpSlHoldSec === "number" && Number.isFinite(data.trendJumpSlHoldSec)) trendJumpSlHoldSec = Math.max(1, Math.round(data.trendJumpSlHoldSec));
+      if (typeof data.trendJumpLiqEnabled === "boolean") trendJumpLiqEnabled = data.trendJumpLiqEnabled;
+      if (typeof data.trendJumpLiqBufUp === "number" && Number.isFinite(data.trendJumpLiqBufUp)) trendJumpLiqBufUp = Math.max(0, data.trendJumpLiqBufUp);
+      if (typeof data.trendJumpLiqBufDown === "number" && Number.isFinite(data.trendJumpLiqBufDown)) trendJumpLiqBufDown = Math.max(0, data.trendJumpLiqBufDown);
+      if (typeof data.trendJumpLiqRejExit === "number" && Number.isFinite(data.trendJumpLiqRejExit)) trendJumpLiqRejExit = Math.max(0, data.trendJumpLiqRejExit);
       if (typeof data.sumeshEnabled === "boolean") sumeshEnabled = data.sumeshEnabled;
       if (typeof data.sumeshMinBody === "number" && Number.isFinite(data.sumeshMinBody)) sumeshMinBody = Math.max(1, data.sumeshMinBody);
       if (typeof data.sumeshMinBody2 === "number" && Number.isFinite(data.sumeshMinBody2)) sumeshMinBody2 = Math.max(1, data.sumeshMinBody2);
@@ -1576,6 +1616,7 @@ function loadState() {
       if (typeof data.sumeshLiqEnabled === "boolean") sumeshLiqEnabled = data.sumeshLiqEnabled;
       if (typeof data.sumeshLiqBufUp === "number" && Number.isFinite(data.sumeshLiqBufUp)) sumeshLiqBufUp = Math.max(0, data.sumeshLiqBufUp);
       if (typeof data.sumeshLiqBufDown === "number" && Number.isFinite(data.sumeshLiqBufDown)) sumeshLiqBufDown = Math.max(0, data.sumeshLiqBufDown);
+      if (typeof data.sumeshLiqRejExit === "number" && Number.isFinite(data.sumeshLiqRejExit)) sumeshLiqRejExit = Math.max(0, data.sumeshLiqRejExit);
       if (typeof data.sureshEnabled === "boolean") sureshEnabled = data.sureshEnabled;
       if (typeof data.sureshMinBody === "number" && Number.isFinite(data.sureshMinBody)) sureshMinBody = Math.max(1, data.sureshMinBody);
       if (typeof data.sureshTriggerPts === "number" && Number.isFinite(data.sureshTriggerPts)) sureshTriggerPts = Math.max(0, data.sureshTriggerPts);
@@ -1592,6 +1633,7 @@ function loadState() {
       if (typeof data.labheshLiqEnabled === "boolean") labheshLiqEnabled = data.labheshLiqEnabled;
       if (typeof data.labheshLiqBufUp === "number" && Number.isFinite(data.labheshLiqBufUp)) labheshLiqBufUp = Math.max(0, data.labheshLiqBufUp);
       if (typeof data.labheshLiqBufDown === "number" && Number.isFinite(data.labheshLiqBufDown)) labheshLiqBufDown = Math.max(0, data.labheshLiqBufDown);
+      if (typeof data.labheshLiqRejExit === "number" && Number.isFinite(data.labheshLiqRejExit)) labheshLiqRejExit = Math.max(0, data.labheshLiqRejExit);
       if (typeof data.burstEnabled === "boolean") burstEnabled = data.burstEnabled;
       if (typeof data.burstMinBody === "number" && Number.isFinite(data.burstMinBody)) burstMinBody = Math.max(1, data.burstMinBody);
       if (typeof data.burstRatePts === "number" && Number.isFinite(data.burstRatePts)) burstRatePts = Math.max(0.1, data.burstRatePts);
@@ -1711,6 +1753,10 @@ function persistState() {
       trendJumpMinHealthyBody,
       trendJumpSlPoints,
       trendJumpSlHoldSec,
+      trendJumpLiqEnabled,
+      trendJumpLiqBufUp,
+      trendJumpLiqBufDown,
+      trendJumpLiqRejExit,
       sumeshEnabled,
       sumeshMinBody,
       sumeshMinBody2,
@@ -1720,6 +1766,7 @@ function persistState() {
       sumeshLiqEnabled,
       sumeshLiqBufUp,
       sumeshLiqBufDown,
+      sumeshLiqRejExit,
       sureshEnabled,
       sureshMinBody,
       sureshTriggerPts,
@@ -1736,6 +1783,7 @@ function persistState() {
       labheshLiqEnabled,
       labheshLiqBufUp,
       labheshLiqBufDown,
+      labheshLiqRejExit,
       burstEnabled,
       burstMinBody,
       burstRatePts,
@@ -5124,6 +5172,34 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
 // moment NIFTY LTP crosses the level — no hold duration required.
 const JUMP_CANDLE_COUNT = 3;
 
+// Latched liquidity hold for Trend Jumping (Respect Liquidity).
+let jumpLiqHold: LiqHold | null = null;
+function jumpLiqBlocked(
+  side: "CE" | "PE",
+  ltp: number,
+  completedCandles: NiftyCandle[],
+  candleTime: string,
+  watchList: { symbol: string }[]
+): boolean {
+  if (!trendJumpLiqEnabled) { jumpLiqHold = null; return false; }
+  const bucketKey = sumeshBucketStart(candleTime);
+  const fiveMin = resampleNifty5Min(completedCandles);
+  const tail = fiveMin[fiveMin.length - 1];
+  const done = bucketKey && tail && tail.time === bucketKey ? fiveMin.slice(0, -1) : fiveMin;
+  const g = liquidityGate(side, ltp, trendJumpLiqBufUp, trendJumpLiqBufDown, done, jumpLiqHold);
+  jumpLiqHold = g.hold;
+  if (!g.blocked) return false;
+  const clearAt = side === "CE" ? g.blockedAt! + trendJumpLiqBufUp : g.blockedAt! - trendJumpLiqBufDown;
+  const msg = `TREND JUMP held — liquidity ${side === "CE" ? "swing-high" : "swing-low"} ${g.blockedAt!.toFixed(1)} within −${trendJumpLiqBufDown}/+${trendJumpLiqBufUp} pts of ${ltp.toFixed(1)}; holds until ${clearAt.toFixed(1)}`;
+  console.log(`[trend-jump] ${msg}`);
+  for (const t of watchList) {
+    if (!t.symbol.endsWith(side)) continue;
+    if (waitingTrades.some((w) => w.symbol === t.symbol)) addLogToWaiting(t.symbol, msg);
+    else addLogToActive(t.symbol, msg);
+  }
+  return true;
+}
+
 function checkTrendJumpWatchdog(ltpMap: Record<string, number>) {
   if (!watchdogEnabled || !scalpingEnabled || !trendJumpEnabled) return;
 
@@ -5222,7 +5298,7 @@ function checkTrendJumpWatchdog(ltpMap: Record<string, number>) {
   if (lastTrendJumpCandleTime === candleTime) return; // already fired this candle
 
   // ── CE: break above the 3-candle high → BUY CE (fires on first touch) ──
-  if (jumpArmCE && niftyLtp > jumpArmCE.level) {
+  if (jumpArmCE && niftyLtp > jumpArmCE.level && !jumpLiqBlocked("CE", niftyLtp, completedCandles, candleTime, watchList)) {
     for (const t of watchList) {
       if (!t.symbol.endsWith("CE")) continue;
       const hist = symbolPriceHistory[t.symbol] || [];
@@ -5253,12 +5329,13 @@ function checkTrendJumpWatchdog(ltpMap: Record<string, number>) {
       lastTrendJumpCandleTime = candleTime;
       jumpArmCE = null;
       jumpArmPE = null;
+      jumpLiqHold = null;
       break;
     }
   }
 
   // ── PE: break below the 3-candle low → BUY PE (fires on first touch) ──
-  if (jumpArmPE && niftyLtp < jumpArmPE.level) {
+  if (jumpArmPE && niftyLtp < jumpArmPE.level && !jumpLiqBlocked("PE", niftyLtp, completedCandles, candleTime, watchList)) {
     for (const t of watchList) {
       if (!t.symbol.endsWith("PE")) continue;
       const hist = symbolPriceHistory[t.symbol] || [];
@@ -5289,6 +5366,7 @@ function checkTrendJumpWatchdog(ltpMap: Record<string, number>) {
       lastTrendJumpCandleTime = candleTime;
       jumpArmCE = null;
       jumpArmPE = null;
+      jumpLiqHold = null;
       break;
     }
   }
@@ -5391,7 +5469,7 @@ function checkLabheshScalpWatchdog(ltpMap: Record<string, number>) {
   if (Date.now() - labheshSustainStart! < labheshSustainSec * 1000) return;
 
   // Liquidity respect — same ±buf hold rule as Sumesh.
-  if (labheshLiqEnabled && (labheshLiqBufUp > 0 || labheshLiqBufDown > 0)) {
+  if (labheshLiqEnabled) {
     const g = liquidityGate(sideNow, niftyLtp, labheshLiqBufUp,
       labheshLiqBufDown, completedFiveMin, labheshLiqHold);
     labheshLiqHold = g.hold;
@@ -5628,13 +5706,14 @@ function resampleNifty5Min(candles: NiftyCandle[]): NiftyCandle[] {
 
 // Latched liquidity hold per scalp — once the trigger lands inside a
 // liquidity band it stays held until price clears the level + buffer.
-let sumeshLiqHold: { side: "CE" | "PE"; level: number } | null = null;
-let labheshLiqHold: { side: "CE" | "PE"; level: number } | null = null;
+type LiqHold = { side: "CE" | "PE"; level: number; lo: number; hi: number };
+let sumeshLiqHold: LiqHold | null = null;
+let labheshLiqHold: LiqHold | null = null;
 
 // Armed swing levels from 5-min candles — same math as computeLiquiditySwings
 // in strategy-chart.ts, kept local so lightweight-charts stays out of the
 // server bundle.
-type LiqLevel = { dir: "high" | "low"; level: number; crossed: boolean };
+type LiqLevel = { dir: "high" | "low"; level: number; edge: number; crossed: boolean };
 function scalpLiquidityLevels(candles: NiftyCandle[], length = 14): LiqLevel[] {
   const n = candles.length;
   const out: LiqLevel[] = [];
@@ -5650,7 +5729,7 @@ function scalpLiquidityLevels(candles: NiftyCandle[], length = 14): LiqLevel[] {
   type St = { top: number; btm: number; count: number; crossed: boolean };
   const emit = (st: St | null, dir: "high" | "low") => {
     if (!st) return;
-    out.push({ dir, level: dir === "high" ? st.top : st.btm, crossed: st.crossed });
+    out.push({ dir, level: dir === "high" ? st.top : st.btm, edge: dir === "high" ? st.btm : st.top, crossed: st.crossed });
   };
   let ph: St | null = null;
   let pl: St | null = null;
@@ -5688,17 +5767,82 @@ function liquidityGate(
   bufUp: number,
   bufDown: number,
   candles: NiftyCandle[],
-  hold: { side: "CE" | "PE"; level: number } | null
-): { hold: { side: "CE" | "PE"; level: number } | null; blocked: boolean; blockedAt: number | null } {
-  const cleared = (lv: number) => (side === "CE" ? ltp > lv + bufUp : ltp < lv - bufDown);
-  if (hold && (hold.side !== side || cleared(hold.level))) hold = null;
+  hold: LiqHold | null
+): { hold: LiqHold | null; blocked: boolean; blockedAt: number | null } {
+  // Release when cleared past the far edge, or when price backs out of the
+  // band on the approach side (no longer standing at the wall).
+  if (hold && (hold.side !== side || ltp > hold.hi || ltp < hold.lo)) hold = null;
   if (hold) return { hold, blocked: true, blockedAt: hold.level };
   const dir = side === "CE" ? "high" : "low";
-  const lv = scalpLiquidityLevels(candles)
-    .filter((x) => x.dir === dir && !x.crossed && ltp >= x.level - bufDown && ltp <= x.level + bufUp)
-    .sort((a, b) => Math.abs(ltp - a.level) - Math.abs(ltp - b.level))[0]?.level;
-  if (lv === undefined) return { hold: null, blocked: false, blockedAt: null };
-  return { hold: { side, level: lv }, blocked: true, blockedAt: lv };
+  const bands = scalpLiquidityLevels(candles)
+    .filter((x) => x.dir === dir && !x.crossed)
+    .map((x) => ({
+      level: x.level,
+      // Hold zone = the swing's real wick zone (min 1 pt) + buffers.
+      lo: (dir === "high" ? Math.min(x.edge, x.level - 1) : x.level) - bufDown,
+      hi: (dir === "low" ? Math.max(x.edge, x.level + 1) : x.level) + bufUp,
+    }))
+    .filter((b) => ltp >= b.lo && ltp <= b.hi)
+    .sort((a, b) => Math.abs(ltp - a.level) - Math.abs(ltp - b.level));
+  const b = bands[0];
+  if (!b) return { hold: null, blocked: false, blockedAt: null };
+  return { hold: { side, level: b.level, lo: b.lo, hi: b.hi }, blocked: true, blockedAt: b.level };
+}
+
+
+// ── Liquidity rejection exit — Sumesh/Labhesh in-position trades only.
+// Once NIFTY touches the armed swing zone on the trade's side, exit if it
+// retreats rejExit pts back past the level's far edge (real rejection).
+const liqRejTouch: Record<string, { level: number; peak: number }> = {};
+function checkLiqRejectionExits(ltpMap: Record<string, number>) {
+  const trades = activeTrades.filter((t) =>
+    t.status === "ACTIVE" && t.inPosition &&
+    ((t.scalpKind === "sumesh" && sumeshLiqEnabled && sumeshLiqRejExit > 0) ||
+     (t.scalpKind === "labhesh" && labheshLiqEnabled && labheshLiqRejExit > 0) ||
+     (t.scalpKind === "jumping" && trendJumpLiqEnabled && trendJumpLiqRejExit > 0)));
+  for (const s of Object.keys(liqRejTouch)) {
+    if (!trades.some((t) => t.symbol === s)) delete liqRejTouch[s];
+  }
+  if (trades.length === 0) return;
+  const nst = getNiftyCandleState();
+  const ltp = nst.ltp;
+  if (!Number.isFinite(ltp) || ltp <= 0 || nst.completedCandles.length < 30) return;
+  const levels = scalpLiquidityLevels(resampleNifty5Min(nst.completedCandles));
+  for (const t of trades) {
+    const side: "CE" | "PE" = t.symbol.endsWith("CE") ? "CE" : "PE";
+    const rej = t.scalpKind === "sumesh" ? sumeshLiqRejExit : t.scalpKind === "jumping" ? trendJumpLiqRejExit : labheshLiqRejExit;
+    const dir = side === "CE" ? "high" : "low";
+    const st = liqRejTouch[t.symbol];
+    if (st && levels.some((x) => x.dir === dir && x.level === st.level && x.crossed)) {
+      delete liqRejTouch[t.symbol];
+    }
+    if (!liqRejTouch[t.symbol]) {
+      // Touch = price inside the wick zone, or poking up to rej pts past the line.
+      const hit = levels
+        .filter((x) => x.dir === dir && !x.crossed)
+        .filter((x) => {
+          const lo = dir === "high" ? Math.min(x.edge, x.level - 1) : x.level - rej;
+          const hi = dir === "low" ? Math.max(x.edge, x.level + 1) : x.level + rej;
+          return ltp >= lo && ltp <= hi;
+        })
+        .sort((a, b) => Math.abs(ltp - a.level) - Math.abs(ltp - b.level))[0];
+      if (hit) liqRejTouch[t.symbol] = { level: hit.level, peak: ltp };
+    }
+    const touch = liqRejTouch[t.symbol];
+    if (!touch) continue;
+    touch.peak = side === "CE" ? Math.max(touch.peak, ltp) : Math.min(touch.peak, ltp);
+    const lv = touch.level;
+    // Retreat measured from the level, or from the stall point if it never reached it.
+    const breach = side === "CE" ? ltp <= Math.min(lv, touch.peak) - rej : ltp >= Math.max(lv, touch.peak) + rej;
+    if (!breach) continue;
+    const optLtp = ltpMap[t.symbol];
+    if (!Number.isFinite(optLtp) || optLtp <= 0) continue;
+    const kind = t.scalpKind === "sumesh" ? "SUMESH" : t.scalpKind === "jumping" ? "JUMPING" : "LABHESH";
+    delete liqRejTouch[t.symbol];
+    const now = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+    completeCycleWithoutExit(t.symbol, String(optLtp),
+      `${kind} SCALP LIQ REJECT — NIFTY touched liquidity ${dir === "high" ? "swing-high" : "swing-low"} ${lv.toFixed(1)} then fell back ${rej} pts to ${ltp.toFixed(1)} at ${now}`);
+  }
 }
 
 function checkSumeshScalpWatchdog(ltpMap: Record<string, number>) {
@@ -5810,7 +5954,7 @@ function checkSumeshScalpWatchdog(ltpMap: Record<string, number>) {
 
   // Liquidity respect — a trigger landing within ±buf of an armed swing
   // level on the trade side holds until price clears the level + buffer.
-  if (sumeshLiqEnabled && (sumeshLiqBufUp > 0 || sumeshLiqBufDown > 0)) {
+  if (sumeshLiqEnabled) {
     const g = liquidityGate(sumeshArm.side, niftyLtp, sumeshLiqBufUp,
       sumeshLiqBufDown, completedFiveMin, sumeshLiqHold);
     sumeshLiqHold = g.hold;
@@ -6323,6 +6467,7 @@ async function tick() {
       checkSumeshScalpWatchdog(scalpLtpMap);
       checkSureshScalpWatchdog(scalpLtpMap);
       checkLabheshScalpWatchdog(scalpLtpMap);
+      checkLiqRejectionExits(scalpLtpMap);
       checkBurstScalpWatchdog(scalpLtpMap);
     }
 

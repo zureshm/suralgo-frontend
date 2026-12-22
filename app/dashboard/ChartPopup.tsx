@@ -65,6 +65,10 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:2
 const NIFTY50_WS_URL = process.env.NEXT_PUBLIC_NIFTY50_WS_URL || API_BASE_URL.replace(/^http/, "ws") + "/ws/nifty50";
 const NIFTY50_REST_URL = process.env.NEXT_PUBLIC_NIFTY50_REST_URL ||
   NIFTY50_WS_URL.replace(/^ws/, "http").replace(/\/ws\/nifty50$/, "/nifty50-candles");
+// Multi-day back-history — same endpoint the desktop chart uses, so daily
+// pivots see the full previous session instead of a truncated 700-candle window.
+const NIFTY50_HISTORY_URL = (process.env.NEXT_PUBLIC_NIFTY50_REST_URL || API_BASE_URL + "/nifty50-candles")
+  .replace(/\/nifty50-candles$/, "/nifty50-history");
 
 type Props = {
   open: boolean;
@@ -108,6 +112,7 @@ export default function ChartPopup({ open, onClose }: Props) {
 
   // Nifty50 live chart state
   const [nifty50Data, setNifty50Data] = useState<Nifty50CandleData>({ completedCandles: [], currentCandle: null });
+  const [niftyHistory, setNiftyHistory] = useState<any[]>([]);
   const [nifty50Connected, setNifty50Connected] = useState(false);
   const nifty50ChartRef = useRef<HTMLDivElement | null>(null);
   const nifty50ChartInstance = useRef<IChartApi | null>(null);
@@ -435,6 +440,14 @@ export default function ChartPopup({ open, onClose }: Props) {
     let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
     let disposed = false;
 
+    fetch(NIFTY50_HISTORY_URL)
+      .then((r) => r.json())
+      .then((data) => {
+        if (disposed) return;
+        setNiftyHistory((data.candles || []).filter((c: any) => isValidCandle(c)));
+      })
+      .catch(() => {});
+
     // Load full session history first (Zerodha-style): REST snapshot, then WS patches
     fetch(NIFTY50_REST_URL)
       .then((r) => r.json())
@@ -512,7 +525,7 @@ export default function ChartPopup({ open, onClose }: Props) {
     const container = nifty50ChartRef.current;
     if (!container) return;
 
-    const allCandles = [...(nifty50Data.completedCandles || [])].filter((c) => isValidCandle(c));
+    const allCandles = [...niftyHistory, ...(nifty50Data.completedCandles || [])].filter((c) => isValidCandle(c));
     if (nifty50Data.currentCandle && isValidCandle(nifty50Data.currentCandle)) {
       allCandles.push(nifty50Data.currentCandle);
     }
@@ -651,7 +664,7 @@ export default function ChartPopup({ open, onClose }: Props) {
     return () => {
       // We don't remove chart on every update anymore
     };
-  }, [nifty50Data, ema1Enabled, ema1Period, ema2Enabled, ema2Period, 
+  }, [nifty50Data, niftyHistory, ema1Enabled, ema1Period, ema2Enabled, ema2Period, 
       utbot1Enabled, utbot1Key, utbot1Atr, 
       utbot2Enabled, utbot2Key, utbot2Atr, 
       utbot3Enabled, utbot3Key, utbot3Atr, niftyHeikenAshi, niftyTf, pivotEnabled, lsEnabled]);

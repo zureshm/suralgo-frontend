@@ -140,6 +140,10 @@ export default function SettingsPopup({ open, onClose }: Props) {
   const trendJumpMinHealthyBody = watchdogSettings.trendJumpMinHealthyBody;
   const trendJumpSlPoints = watchdogSettings.trendJumpSlPoints;
   const trendJumpSlHoldSec = watchdogSettings.trendJumpSlHoldSec;
+  const trendJumpLiqEnabled = watchdogSettings.trendJumpLiqEnabled;
+  const trendJumpLiqBufUp = watchdogSettings.trendJumpLiqBufUp;
+  const trendJumpLiqBufDown = watchdogSettings.trendJumpLiqBufDown;
+  const trendJumpLiqRejExit = watchdogSettings.trendJumpLiqRejExit;
   const sumeshEnabled = watchdogSettings.sumeshEnabled;
   const sumeshMinBody = watchdogSettings.sumeshMinBody;
   const sumeshMinBody2 = watchdogSettings.sumeshMinBody2;
@@ -149,6 +153,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
   const sumeshLiqEnabled = watchdogSettings.sumeshLiqEnabled;
   const sumeshLiqBufUp = watchdogSettings.sumeshLiqBufUp;
   const sumeshLiqBufDown = watchdogSettings.sumeshLiqBufDown;
+  const sumeshLiqRejExit = watchdogSettings.sumeshLiqRejExit;
   const sureshEnabled = watchdogSettings.sureshEnabled;
   const sureshMinBody = watchdogSettings.sureshMinBody;
   const sureshTriggerPts = watchdogSettings.sureshTriggerPts;
@@ -165,6 +170,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
   const labheshLiqEnabled = watchdogSettings.labheshLiqEnabled;
   const labheshLiqBufUp = watchdogSettings.labheshLiqBufUp;
   const labheshLiqBufDown = watchdogSettings.labheshLiqBufDown;
+  const labheshLiqRejExit = watchdogSettings.labheshLiqRejExit;
   const burstEnabled = watchdogSettings.burstEnabled;
   const burstMinBody = watchdogSettings.burstMinBody;
   const burstRatePts = watchdogSettings.burstRatePts;
@@ -291,6 +297,10 @@ export default function SettingsPopup({ open, onClose }: Props) {
             trendJumpMinHealthyBody: typeof data.trendJumpMinHealthyBody === "number" ? data.trendJumpMinHealthyBody : 10,
             trendJumpSlPoints: typeof data.trendJumpSlPoints === "number" ? data.trendJumpSlPoints : 8,
             trendJumpSlHoldSec: typeof data.trendJumpSlHoldSec === "number" ? data.trendJumpSlHoldSec : 80,
+            trendJumpLiqEnabled: Boolean(data.trendJumpLiqEnabled),
+            trendJumpLiqBufUp: typeof data.trendJumpLiqBufUp === "number" ? data.trendJumpLiqBufUp : 15,
+            trendJumpLiqBufDown: typeof data.trendJumpLiqBufDown === "number" ? data.trendJumpLiqBufDown : 15,
+            trendJumpLiqRejExit: typeof data.trendJumpLiqRejExit === "number" ? data.trendJumpLiqRejExit : 5,
             sumeshEnabled: Boolean(data.sumeshEnabled),
             sumeshMinBody: typeof data.sumeshMinBody === "number" ? data.sumeshMinBody : 20,
             sumeshMinBody2: typeof data.sumeshMinBody2 === "number" ? data.sumeshMinBody2 : 20,
@@ -300,6 +310,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
             sumeshLiqEnabled: Boolean(data.sumeshLiqEnabled),
             sumeshLiqBufUp: typeof data.sumeshLiqBufUp === "number" ? data.sumeshLiqBufUp : 15,
             sumeshLiqBufDown: typeof data.sumeshLiqBufDown === "number" ? data.sumeshLiqBufDown : 15,
+            sumeshLiqRejExit: typeof data.sumeshLiqRejExit === "number" ? data.sumeshLiqRejExit : 5,
             sureshEnabled: Boolean(data.sureshEnabled),
             sureshMinBody: typeof data.sureshMinBody === "number" ? data.sureshMinBody : 20,
             sureshTriggerPts: typeof data.sureshTriggerPts === "number" ? data.sureshTriggerPts : 5,
@@ -316,6 +327,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
             labheshLiqEnabled: Boolean(data.labheshLiqEnabled),
             labheshLiqBufUp: typeof data.labheshLiqBufUp === "number" ? data.labheshLiqBufUp : 15,
             labheshLiqBufDown: typeof data.labheshLiqBufDown === "number" ? data.labheshLiqBufDown : 15,
+            labheshLiqRejExit: typeof data.labheshLiqRejExit === "number" ? data.labheshLiqRejExit : 5,
             burstEnabled: Boolean(data.burstEnabled),
             burstMinBody: typeof data.burstMinBody === "number" ? data.burstMinBody : 10,
             burstRatePts: typeof data.burstRatePts === "number" ? data.burstRatePts : 1.5,
@@ -512,6 +524,10 @@ export default function SettingsPopup({ open, onClose }: Props) {
           trendJumpMinHealthyBody,
           trendJumpSlPoints,
           trendJumpSlHoldSec,
+          trendJumpLiqEnabled,
+          trendJumpLiqBufUp,
+          trendJumpLiqBufDown,
+          trendJumpLiqRejExit,
           sumeshEnabled,
           sumeshMinBody,
           sumeshMinBody2,
@@ -521,6 +537,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
           sumeshLiqEnabled,
           sumeshLiqBufUp,
           sumeshLiqBufDown,
+          sumeshLiqRejExit,
           sureshEnabled,
           sureshMinBody,
           sureshTriggerPts,
@@ -537,6 +554,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
           labheshLiqEnabled,
           labheshLiqBufUp,
           labheshLiqBufDown,
+          labheshLiqRejExit,
           burstEnabled,
           burstMinBody,
           burstRatePts,
@@ -582,6 +600,10 @@ export default function SettingsPopup({ open, onClose }: Props) {
     trendJumpMinHealthyBody,
     trendJumpSlPoints,
     trendJumpSlHoldSec,
+    trendJumpLiqEnabled,
+    trendJumpLiqBufUp,
+    trendJumpLiqBufDown,
+    trendJumpLiqRejExit,
     sumeshEnabled,
     sumeshMinBody,
     sumeshMinBody2,
@@ -591,6 +613,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
     sumeshLiqEnabled,
     sumeshLiqBufUp,
     sumeshLiqBufDown,
+    sumeshLiqRejExit,
     sureshEnabled,
     sureshMinBody,
     sureshTriggerPts,
@@ -607,6 +630,7 @@ export default function SettingsPopup({ open, onClose }: Props) {
     labheshLiqEnabled,
     labheshLiqBufUp,
     labheshLiqBufDown,
+    labheshLiqRejExit,
     burstEnabled,
     burstMinBody,
     burstRatePts,

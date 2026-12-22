@@ -109,6 +109,10 @@ export default function ScalpingWatchdogSection({
   const trendJumpMinHealthyBody = scalpSettings.trendJumpMinHealthyBody;
   const trendJumpSlPoints = scalpSettings.trendJumpSlPoints;
   const trendJumpSlHoldSec = scalpSettings.trendJumpSlHoldSec;
+  const trendJumpLiqEnabled = scalpSettings.trendJumpLiqEnabled;
+  const trendJumpLiqBufUp = scalpSettings.trendJumpLiqBufUp;
+  const trendJumpLiqBufDown = scalpSettings.trendJumpLiqBufDown;
+  const trendJumpLiqRejExit = scalpSettings.trendJumpLiqRejExit;
   const sumeshEnabled = scalpSettings.sumeshEnabled;
   const sumeshMinBody = scalpSettings.sumeshMinBody;
   const sumeshMinBody2 = scalpSettings.sumeshMinBody2;
@@ -118,6 +122,7 @@ export default function ScalpingWatchdogSection({
   const sumeshLiqEnabled = scalpSettings.sumeshLiqEnabled;
   const sumeshLiqBufUp = scalpSettings.sumeshLiqBufUp;
   const sumeshLiqBufDown = scalpSettings.sumeshLiqBufDown;
+  const sumeshLiqRejExit = scalpSettings.sumeshLiqRejExit;
   const sureshEnabled = scalpSettings.sureshEnabled;
   const sureshMinBody = scalpSettings.sureshMinBody;
   const sureshTriggerPts = scalpSettings.sureshTriggerPts;
@@ -134,6 +139,7 @@ export default function ScalpingWatchdogSection({
   const labheshLiqEnabled = scalpSettings.labheshLiqEnabled;
   const labheshLiqBufUp = scalpSettings.labheshLiqBufUp;
   const labheshLiqBufDown = scalpSettings.labheshLiqBufDown;
+  const labheshLiqRejExit = scalpSettings.labheshLiqRejExit;
   const burstEnabled = scalpSettings.burstEnabled;
   const burstMinBody = scalpSettings.burstMinBody;
   const burstRatePts = scalpSettings.burstRatePts;
@@ -165,6 +171,10 @@ export default function ScalpingWatchdogSection({
   const onChangeJumpMinHealthyBody = (val: number) => updateScalpSettings({ trendJumpMinHealthyBody: val });
   const onChangeJumpSlPoints = (val: number) => updateScalpSettings({ trendJumpSlPoints: val });
   const onChangeJumpSlHoldSec = (val: number) => updateScalpSettings({ trendJumpSlHoldSec: val });
+  const onChangeTrendJumpLiqEnabled = (val: boolean) => updateScalpSettings({ trendJumpLiqEnabled: val });
+  const onChangeTrendJumpLiqBufUp = (val: number) => updateScalpSettings({ trendJumpLiqBufUp: val });
+  const onChangeTrendJumpLiqBufDown = (val: number) => updateScalpSettings({ trendJumpLiqBufDown: val });
+  const onChangeTrendJumpLiqRejExit = (val: number) => updateScalpSettings({ trendJumpLiqRejExit: val });
   const onToggleSumesh = (val: boolean) => updateScalpSettings({ sumeshEnabled: val });
   const onChangeSumeshMinBody = (val: number) => updateScalpSettings({ sumeshMinBody: val });
   const onChangeSumeshMinBody2 = (val: number) => updateScalpSettings({ sumeshMinBody2: val });
@@ -174,6 +184,7 @@ export default function ScalpingWatchdogSection({
   const onChangeSumeshLiqEnabled = (val: boolean) => updateScalpSettings({ sumeshLiqEnabled: val });
   const onChangeSumeshLiqBufUp = (val: number) => updateScalpSettings({ sumeshLiqBufUp: val });
   const onChangeSumeshLiqBufDown = (val: number) => updateScalpSettings({ sumeshLiqBufDown: val });
+  const onChangeSumeshLiqRejExit = (val: number) => updateScalpSettings({ sumeshLiqRejExit: val });
   const onToggleSuresh = (val: boolean) => updateScalpSettings({ sureshEnabled: val });
   const onChangeSureshMinBody = (val: number) => updateScalpSettings({ sureshMinBody: val });
   const onChangeSureshTriggerPts = (val: number) => updateScalpSettings({ sureshTriggerPts: val });
@@ -190,6 +201,7 @@ export default function ScalpingWatchdogSection({
   const onChangeLabheshLiqEnabled = (val: boolean) => updateScalpSettings({ labheshLiqEnabled: val });
   const onChangeLabheshLiqBufUp = (val: number) => updateScalpSettings({ labheshLiqBufUp: val });
   const onChangeLabheshLiqBufDown = (val: number) => updateScalpSettings({ labheshLiqBufDown: val });
+  const onChangeLabheshLiqRejExit = (val: number) => updateScalpSettings({ labheshLiqRejExit: val });
   const onToggleBurst = (val: boolean) => updateScalpSettings({ burstEnabled: val });
   const onChangeBurstMinBody = (val: number) => updateScalpSettings({ burstMinBody: val });
   const onChangeBurstRatePts = (val: number) => updateScalpSettings({ burstRatePts: val });
@@ -1165,6 +1177,62 @@ export default function ScalpingWatchdogSection({
               </div>
             </div>
             </div>
+            <div className="flex items-center gap-3 rounded-md border px-3 py-1.5" style={{ borderColor: "var(--theme-popup-border)", background: "var(--theme-popup-field-bg)" }}>
+            {/* Respect Liquidity — trendJump */}
+            <label className="flex items-center gap-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={trendJumpLiqEnabled}
+                disabled={disabled || !scalpingEnabled || !trendJumpEnabled}
+                onChange={(e) => onChangeTrendJumpLiqEnabled(e.target.checked)}
+                className="h-3.5 w-3.5 accent-orange-500"
+              />
+              <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
+                Respect Liquidity:
+              </span>
+            </label>
+            <div className="flex items-center gap-1">
+              <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                up
+              </span>
+              <input
+                type="number"
+                min={0}
+                max={999}
+                value={trendJumpLiqBufUp}
+                disabled={disabled || !scalpingEnabled || !trendJumpEnabled || !trendJumpLiqEnabled}
+                onChange={(e) => onChangeTrendJumpLiqBufUp(Math.max(0, Number(e.target.value) || 0))}
+                className="w-14 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                style={{
+                  background: "var(--theme-popup-field-bg)",
+                  color: "var(--theme-popup-text)",
+                  borderColor: "var(--theme-popup-field-border)",
+                }}
+              />
+            </div>
+            <div className="flex items-center gap-1">
+              <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                dn
+              </span>
+              <input
+                type="number"
+                min={0}
+                max={999}
+                value={trendJumpLiqBufDown}
+                disabled={disabled || !scalpingEnabled || !trendJumpEnabled || !trendJumpLiqEnabled}
+                onChange={(e) => onChangeTrendJumpLiqBufDown(Math.max(0, Number(e.target.value) || 0))}
+                className="w-14 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
+                style={{
+                  background: "var(--theme-popup-field-bg)",
+                  color: "var(--theme-popup-text)",
+                  borderColor: "var(--theme-popup-field-border)",
+                }}
+              />
+              <span className="text-[11px] font-medium" style={{ color: "var(--theme-popup-label)" }}>
+                pts
+              </span>
+            </div>
+            </div>
           </div>
 
           <div className="text-[11px] pt-2 border-t border-white/5 space-y-1" style={{ color: "var(--theme-popup-label)" }}>
@@ -1212,6 +1280,27 @@ export default function ScalpingWatchdogSection({
             <div>
               &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the setup candle&apos;s close. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{trendJumpSlPoints} pts</span> for {trendJumpSlHoldSec} seconds straight.
             </div>
+            {trendJumpLiqEnabled && (<>
+            <div>
+              &bull; <span className="font-semibold text-orange-500">Respect Liquidity:</span> a trigger landing inside a liquidity swing&apos;s wick zone (min 1 pt) widened by &minus;{trendJumpLiqBufDown}/+{trendJumpLiqBufUp} pts on the trade side holds until price clears the level + buffer.
+            </div>
+            <div>
+              &bull; <span className="font-semibold text-orange-500">Liquidity Reject Exit:</span> when NIFTY touches the liquidity zone, exit if it retreats <input
+                type="number"
+                min={0}
+                max={999}
+                value={trendJumpLiqRejExit}
+                disabled={disabled || !scalpingEnabled || !trendJumpEnabled || !trendJumpLiqEnabled}
+                onChange={(e) => onChangeTrendJumpLiqRejExit(Math.max(0, Number(e.target.value) || 0))}
+                className="w-12 h-5 px-1 border rounded text-center text-[11px] font-bold focus:outline-none align-middle"
+                style={{
+                  background: "var(--theme-popup-field-bg)",
+                  color: "var(--theme-popup-text)",
+                  borderColor: "var(--theme-popup-field-border)",
+                }}
+              />{" "}pts from the level (0 = off).
+            </div>
+            </>)}
           </div>
         </div>
       </div>
@@ -1381,7 +1470,7 @@ export default function ScalpingWatchdogSection({
                 className="h-3.5 w-3.5 accent-cyan-500"
               />
               <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
-                Respect Liq:
+                Respect Liquidity:
               </span>
             </label>
             <div className="flex items-center gap-1">
@@ -1394,7 +1483,7 @@ export default function ScalpingWatchdogSection({
                 max={999}
                 value={sumeshLiqBufUp}
                 disabled={disabled || !scalpingEnabled || !sumeshEnabled || !sumeshLiqEnabled}
-                onChange={(e) => onChangeSumeshLiqBufUp(Math.max(0, Number(e.target.value) || 15))}
+                onChange={(e) => onChangeSumeshLiqBufUp(Math.max(0, Number(e.target.value) || 0))}
                 className="w-14 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
                 style={{
                   background: "var(--theme-popup-field-bg)",
@@ -1413,7 +1502,7 @@ export default function ScalpingWatchdogSection({
                 max={999}
                 value={sumeshLiqBufDown}
                 disabled={disabled || !scalpingEnabled || !sumeshEnabled || !sumeshLiqEnabled}
-                onChange={(e) => onChangeSumeshLiqBufDown(Math.max(0, Number(e.target.value) || 15))}
+                onChange={(e) => onChangeSumeshLiqBufDown(Math.max(0, Number(e.target.value) || 0))}
                 className="w-14 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
                 style={{
                   background: "var(--theme-popup-field-bg)",
@@ -1452,8 +1541,29 @@ export default function ScalpingWatchdogSection({
               &bull; <span className="font-semibold text-cyan-400">Early gate:</span> if the 2nd candle itself is still live and NIFTY runs <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>{sumeshMinBody2} + {sumeshTriggerPts} pts</span> past its open in the same direction → BUY inside the 2nd candle, no 3rd-candle wait.
             </div>
             <div>
-              &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the live candle&apos;s open. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{sumeshSlPoints} pts</span> for {sumeshSlHoldSec} seconds straight.{sumeshLiqEnabled ? ` Respect Liq: a trigger landing within −${sumeshLiqBufDown}/+${sumeshLiqBufUp} pts of a liquidity swing on the trade side holds until price clears the level + buffer.` : ""}
+              &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the live candle&apos;s open. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{sumeshSlPoints} pts</span> for {sumeshSlHoldSec} seconds straight.
             </div>
+            {sumeshLiqEnabled && (<>
+            <div>
+              &bull; <span className="font-semibold text-cyan-400">Respect Liquidity:</span> a trigger landing inside a liquidity swing&apos;s wick zone (min 1 pt) widened by &minus;{sumeshLiqBufDown}/+{sumeshLiqBufUp} pts on the trade side holds until price clears the level + buffer.
+            </div>
+            <div>
+              &bull; <span className="font-semibold text-cyan-400">Liquidity Reject Exit:</span> when NIFTY touches the liquidity zone, exit if it retreats <input
+                type="number"
+                min={0}
+                max={999}
+                value={sumeshLiqRejExit}
+                disabled={disabled || !scalpingEnabled || !sumeshEnabled || !sumeshLiqEnabled}
+                onChange={(e) => onChangeSumeshLiqRejExit(Math.max(0, Number(e.target.value) || 0))}
+                className="w-12 h-5 px-1 border rounded text-center text-[11px] font-bold focus:outline-none align-middle"
+                style={{
+                  background: "var(--theme-popup-field-bg)",
+                  color: "var(--theme-popup-text)",
+                  borderColor: "var(--theme-popup-field-border)",
+                }}
+              />{" "}pts from the level (0 = off).
+            </div>
+            </>)}
           </div>
         </div>
       </div>
@@ -1788,7 +1898,7 @@ export default function ScalpingWatchdogSection({
                 className="h-3.5 w-3.5 accent-blue-500"
               />
               <span className="text-xs font-medium" style={{ color: "var(--theme-popup-text)" }}>
-                Respect Liq:
+                Respect Liquidity:
               </span>
             </label>
             <div className="flex items-center gap-1">
@@ -1801,7 +1911,7 @@ export default function ScalpingWatchdogSection({
                 max={999}
                 value={labheshLiqBufUp}
                 disabled={disabled || !scalpingEnabled || !labheshEnabled || !labheshLiqEnabled}
-                onChange={(e) => onChangeLabheshLiqBufUp(Math.max(0, Number(e.target.value) || 15))}
+                onChange={(e) => onChangeLabheshLiqBufUp(Math.max(0, Number(e.target.value) || 0))}
                 className="w-14 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
                 style={{
                   background: "var(--theme-popup-field-bg)",
@@ -1820,7 +1930,7 @@ export default function ScalpingWatchdogSection({
                 max={999}
                 value={labheshLiqBufDown}
                 disabled={disabled || !scalpingEnabled || !labheshEnabled || !labheshLiqEnabled}
-                onChange={(e) => onChangeLabheshLiqBufDown(Math.max(0, Number(e.target.value) || 15))}
+                onChange={(e) => onChangeLabheshLiqBufDown(Math.max(0, Number(e.target.value) || 0))}
                 className="w-14 h-7 px-2 border rounded text-center text-xs font-semibold focus:outline-none"
                 style={{
                   background: "var(--theme-popup-field-bg)",
@@ -1870,8 +1980,29 @@ export default function ScalpingWatchdogSection({
               />{" "}sec. Fires once per 5-min candle; after a BUY it stays off until an opposite-colour candle completes.
             </div>
             <div>
-              &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the live candle&apos;s open. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{labheshSlPoints} pts</span> for {labheshSlHoldSec} seconds straight.{labheshLiqEnabled ? ` Respect Liq: a trigger landing within −${labheshLiqBufDown}/+${labheshLiqBufUp} pts of a liquidity swing on the trade side holds until price clears the level + buffer.` : ""}
+              &bull; <span className="font-semibold" style={{ color: "var(--theme-popup-text)" }}>Verification:</span> Option premium must be +{scalpingPremiumConfirmPct}% above its price at the live candle&apos;s open. Same Min Tgt + Buffer exit as Live Reversal (exit fires after a {scalpingMinTargetHoldSec}s hold below the floor). SL: exits if LTP stays at or below <span className="font-bold text-rose-400">&minus;{labheshSlPoints} pts</span> for {labheshSlHoldSec} seconds straight.
             </div>
+            {labheshLiqEnabled && (<>
+            <div>
+              &bull; <span className="font-semibold text-blue-400">Respect Liquidity:</span> a trigger landing inside a liquidity swing&apos;s wick zone (min 1 pt) widened by &minus;{labheshLiqBufDown}/+{labheshLiqBufUp} pts on the trade side holds until price clears the level + buffer.
+            </div>
+            <div>
+              &bull; <span className="font-semibold text-blue-400">Liquidity Reject Exit:</span> when NIFTY touches the liquidity zone, exit if it retreats <input
+                type="number"
+                min={0}
+                max={999}
+                value={labheshLiqRejExit}
+                disabled={disabled || !scalpingEnabled || !labheshEnabled || !labheshLiqEnabled}
+                onChange={(e) => onChangeLabheshLiqRejExit(Math.max(0, Number(e.target.value) || 0))}
+                className="w-12 h-5 px-1 border rounded text-center text-[11px] font-bold focus:outline-none align-middle"
+                style={{
+                  background: "var(--theme-popup-field-bg)",
+                  color: "var(--theme-popup-text)",
+                  borderColor: "var(--theme-popup-field-border)",
+                }}
+              />{" "}pts from the level (0 = off).
+            </div>
+            </>)}
           </div>
         </div>
       </div>
