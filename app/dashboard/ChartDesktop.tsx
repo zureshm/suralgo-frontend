@@ -25,12 +25,15 @@ import {
   calculateDailyPivots,
   PivotDayOhlc,
   PivotPointsPrimitive,
+  computeLiquiditySwings,
+  LiquiditySwingsPrimitive,
   UTBotLabel,
   UTBotLabelsPrimitive,
   toChartTime,
   isWithinMarketHours,
   isValidCandle,
   resampleCandles,
+  filterMarketHoursCandles,
 } from "@/lib/strategy-chart";
 
 interface NumericFieldProps extends Omit<React.ComponentProps<"input">, "value" | "onChange"> {
@@ -115,8 +118,11 @@ function IndicatorMenu({ label, enabledCount, children }: { label: string; enabl
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:2000";
 const NIFTY50_WS_URL = process.env.NEXT_PUBLIC_NIFTY50_WS_URL || API_BASE_URL.replace(/^http/, "ws") + "/ws/nifty50";
+// REST + history resolve off API_BASE_URL, not the WS URL — deployed setups
+// proxy the feed under /api while the WS path has its own route, so deriving
+// REST from the WS URL 404s (e.g. duckdns/api vs duckdns/ws).
 const NIFTY50_REST_URL = process.env.NEXT_PUBLIC_NIFTY50_REST_URL ||
-  NIFTY50_WS_URL.replace(/^ws/, "http").replace(/\/ws\/nifty50$/, "/nifty50-candles");
+  API_BASE_URL + "/nifty50-candles";
 const NIFTY50_HISTORY_URL = NIFTY50_REST_URL.replace(/\/nifty50-candles$/, "/nifty50-history");
 
 // Candle palettes — bound (index-signal) symbols render cyan/pink so the
@@ -166,6 +172,19 @@ function attachCtrlWheelZoom(chart: IChartApi, container: HTMLDivElement) {
   container.addEventListener("contextmenu", onContextMenu);
 }
 
+function attachCandleTooltip(chart: IChartApi, series: ISeriesApi<"Candlestick">, container: HTMLDivElement) {
+  chart.subscribeCrosshairMove((param) => {
+    const d = param.seriesData?.get(series) as { open: number; high: number; low: number; close: number } | undefined;
+    if (!param.time || !d) {
+      container.removeAttribute("title");
+      return;
+    }
+    const height = d.high - d.low;
+    const body = Math.abs(d.close - d.open);
+    container.title = `O ${d.open.toFixed(2)}  H ${d.high.toFixed(2)}  L ${d.low.toFixed(2)}  C ${d.close.toFixed(2)} | Height ${height.toFixed(1)} | Body ${body.toFixed(1)}`;
+  });
+}
+
 export default function ChartDesktop() {
   const { activeTrades, waitingTrades, niftySignalBindings } = useTradeStore();
   const [symbolCandles, setSymbolCandles] = useState<SymbolCandles>({});
@@ -177,7 +196,7 @@ export default function ChartDesktop() {
   const chartInstances = useRef<Record<string, IChartApi>>({});
   type MacdRefs = { pane: IPaneApi<Time>; hist: ISeriesApi<"Histogram">; macd: ISeriesApi<"Line">; signal: ISeriesApi<"Line"> } | null;
   type AtrRefs = { pane: IPaneApi<Time>; atr: ISeriesApi<"Line"> } | null;
-  const seriesInstances = useRef<Record<string, { main: ISeriesApi<"Candlestick">; ema1: ISeriesApi<"Line">; ema2: ISeriesApi<"Line">; se1: ISeriesApi<"Line">; se2: ISeriesApi<"Line">; markerPlugin: ISeriesMarkersPluginApi<Time>; labelPlugin: UTBotLabelsPrimitive; st1Plugin: SuperTrendPrimitive; st2Plugin: SuperTrendPrimitive; srmaPlugin: SentimentRangeMaPrimitive; pivotPlugin: PivotPointsPrimitive; macd: MacdRefs; atr: AtrRefs }>>({});
+  const seriesInstances = useRef<Record<string, { main: ISeriesApi<"Candlestick">; ema1: ISeriesApi<"Line">; ema2: ISeriesApi<"Line">; se1: ISeriesApi<"Line">; se2: ISeriesApi<"Line">; markerPlugin: ISeriesMarkersPluginApi<Time>; labelPlugin: UTBotLabelsPrimitive; st1Plugin: SuperTrendPrimitive; st2Plugin: SuperTrendPrimitive; srmaPlugin: SentimentRangeMaPrimitive; pivotPlugin: PivotPointsPrimitive; lsPlugin: LiquiditySwingsPrimitive; macd: MacdRefs; atr: AtrRefs }>>({});
   const observers = useRef<Record<string, ResizeObserver>>({});
 
   // Nifty50 live chart state
@@ -186,7 +205,7 @@ export default function ChartDesktop() {
   const [nifty50Connected, setNifty50Connected] = useState(false);
   const nifty50ChartRef = useRef<HTMLDivElement | null>(null);
   const nifty50ChartInstance = useRef<IChartApi | null>(null);
-  const nifty50SeriesInstance = useRef<{ main: ISeriesApi<"Candlestick">; ema1: ISeriesApi<"Line">; ema2: ISeriesApi<"Line">; se1: ISeriesApi<"Line">; se2: ISeriesApi<"Line">; labelPlugin: UTBotLabelsPrimitive; st1Plugin: SuperTrendPrimitive; st2Plugin: SuperTrendPrimitive; srmaPlugin: SentimentRangeMaPrimitive; pivotPlugin: PivotPointsPrimitive; macd: MacdRefs; atr: AtrRefs } | null>(null);
+  const nifty50SeriesInstance = useRef<{ main: ISeriesApi<"Candlestick">; ema1: ISeriesApi<"Line">; ema2: ISeriesApi<"Line">; se1: ISeriesApi<"Line">; se2: ISeriesApi<"Line">; labelPlugin: UTBotLabelsPrimitive; st1Plugin: SuperTrendPrimitive; st2Plugin: SuperTrendPrimitive; srmaPlugin: SentimentRangeMaPrimitive; pivotPlugin: PivotPointsPrimitive; lsPlugin: LiquiditySwingsPrimitive; macd: MacdRefs; atr: AtrRefs } | null>(null);
   // Per-chart day-OHLC accumulation so dropped history can't shift pivot levels.
   const niftyPivotDays = useRef<Map<number, PivotDayOhlc>>(new Map());
   const symbolPivotDays = useRef<Record<string, Map<number, PivotDayOhlc>>>({});
@@ -1042,6 +1061,16 @@ export default function ChartDesktop() {
     const saved = typeof window !== "undefined" ? parseFloat(localStorage.getItem("strategy_pivot_zone_mult") ?? "") : NaN;
     return Number.isFinite(saved) ? saved : 0.3;
   });
+  const [lsEnabled, setLsEnabled] = useState(() => typeof window !== "undefined" && localStorage.getItem("nifty_liq_swing_enabled") === "true");
+  const [lsLen, setLsLen] = useState(() => {
+    const saved = typeof window !== "undefined" ? parseInt(localStorage.getItem("nifty_liq_swing_len") ?? "", 10) : NaN;
+    return Number.isFinite(saved) && saved > 0 ? saved : 14;
+  });
+  const [sLsEnabled, setSLsEnabled] = useState(() => typeof window !== "undefined" && localStorage.getItem("strategy_liq_swing_enabled") === "true");
+  const [sLsLen, setSLsLen] = useState(() => {
+    const saved = typeof window !== "undefined" ? parseInt(localStorage.getItem("strategy_liq_swing_len") ?? "", 10) : NaN;
+    return Number.isFinite(saved) && saved > 0 ? saved : 14;
+  });
 
   const [atrEnabled, setAtrEnabled] = useState(() => {
     if (typeof window !== "undefined") {
@@ -1174,6 +1203,8 @@ export default function ChartDesktop() {
     localStorage.setItem("nifty_pivot_s_color", pivotSColor);
     localStorage.setItem("nifty_pivot_zone_enabled", String(pivotZoneEnabled));
     localStorage.setItem("nifty_pivot_zone_mult", String(pivotZoneMult));
+    localStorage.setItem("nifty_liq_swing_enabled", String(lsEnabled));
+    localStorage.setItem("nifty_liq_swing_len", String(lsLen));
     localStorage.setItem("nifty_atr_enabled", String(atrEnabled));
     localStorage.setItem("nifty_atr_period", String(atrPeriod));
     localStorage.setItem("nifty_atr_color", atrColor);
@@ -1195,6 +1226,8 @@ export default function ChartDesktop() {
     localStorage.setItem("strategy_pivot_s_color", sPivotSColor);
     localStorage.setItem("strategy_pivot_zone_enabled", String(sPivotZoneEnabled));
     localStorage.setItem("strategy_pivot_zone_mult", String(sPivotZoneMult));
+    localStorage.setItem("strategy_liq_swing_enabled", String(sLsEnabled));
+    localStorage.setItem("strategy_liq_swing_len", String(sLsLen));
     localStorage.setItem("strategy_atr_enabled", String(sAtrEnabled));
     localStorage.setItem("strategy_atr_period", String(sAtrPeriod));
     localStorage.setItem("strategy_atr_color", sAtrColor);
@@ -1312,6 +1345,7 @@ export default function ChartDesktop() {
     sMacdLineColor, sMacdSignalColor, sMacdHistUpColor, sMacdHistDownColor,
     pivotEnabled, pivotPColor, pivotRColor, pivotSColor,
     sPivotEnabled, sPivotPColor, sPivotRColor, sPivotSColor,
+    lsEnabled, lsLen, sLsEnabled, sLsLen,
     atrEnabled, atrPeriod, atrColor,
     sAtrEnabled, sAtrPeriod, sAtrColor,
     pivotZoneEnabled, pivotZoneMult, sPivotZoneEnabled, sPivotZoneMult,
@@ -1470,6 +1504,8 @@ export default function ChartDesktop() {
 
       series.priceScale().applyOptions({ scaleMargins: { top: 0.05, bottom: 0.08 } });
 
+      attachCandleTooltip(chart, series, container);
+
       const ema1Line = chart.addSeries(LineSeries, { color: ema1Color, lineWidth: 1 });
       const ema2Line = chart.addSeries(LineSeries, { color: ema2Color, lineWidth: 1 });
       const se1Line = chart.addSeries(LineSeries, { color: "#1d4ed8", lineWidth: 2 });
@@ -1488,9 +1524,11 @@ export default function ChartDesktop() {
 
       const pivotPlugin = new PivotPointsPrimitive();
       series.attachPrimitive(pivotPlugin);
+      const lsPlugin = new LiquiditySwingsPrimitive();
+      series.attachPrimitive(lsPlugin);
 
       nifty50ChartInstance.current = chart;
-      nifty50SeriesInstance.current = { main: series, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, labelPlugin, st1Plugin, st2Plugin, srmaPlugin, pivotPlugin, macd: null, atr: null };
+      nifty50SeriesInstance.current = { main: series, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, labelPlugin, st1Plugin, st2Plugin, srmaPlugin, pivotPlugin, lsPlugin, macd: null, atr: null };
 
       const ro = new ResizeObserver(() => {
         if (!nifty50ChartInstance.current) return;
@@ -1502,7 +1540,7 @@ export default function ChartDesktop() {
     }
 
     if (!nifty50SeriesInstance.current) return;
-    const { main, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, labelPlugin, st1Plugin, st2Plugin, srmaPlugin, pivotPlugin } = nifty50SeriesInstance.current;
+    const { main, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, labelPlugin, st1Plugin, st2Plugin, srmaPlugin, pivotPlugin, lsPlugin } = nifty50SeriesInstance.current;
 
     const mapped = allCandles
       .filter((c) => isValidCandle(c))
@@ -1618,8 +1656,10 @@ export default function ChartDesktop() {
       }) : []);
 
       pivotPlugin.setColors(pivotPColor, pivotRColor, pivotSColor);
-      pivotPlugin.setData(pivotEnabled ? calculateDailyPivots(tfCandles, niftyPivotDays.current) : []);
-      pivotPlugin.setZones(pivotEnabled && pivotZoneEnabled ? calculateATR(tfCandles, 14) : [], pivotZoneMult);
+      const marketTfCandles = filterMarketHoursCandles(tfCandles);
+      pivotPlugin.setData(pivotEnabled ? calculateDailyPivots(marketTfCandles, niftyPivotDays.current) : []);
+      lsPlugin.setData(lsEnabled ? computeLiquiditySwings(marketTfCandles, lsLen) : []);
+      pivotPlugin.setZones(pivotEnabled && pivotZoneEnabled ? calculateATR(marketTfCandles, 14) : [], pivotZoneMult);
 
       se1Line?.setData(seEnabled ? shortMaSeries(displayCandles, se1Period, seTime, seCount, seMaType) : []);
       se2Line?.setData(seEnabled ? shortMaSeries(displayCandles, se2Period, seTime, seCount, seMaType) : []);
@@ -1685,6 +1725,7 @@ export default function ChartDesktop() {
       macdEnabled, macdFast, macdSlow, macdSignal,
       macdLineColor, macdSignalColor, macdHistUpColor, macdHistDownColor, niftyHeikenAshi, niftyTf,
       pivotEnabled, pivotPColor, pivotRColor, pivotSColor,
+      lsEnabled, lsLen,
       atrEnabled, atrPeriod, atrColor,
       pivotZoneEnabled, pivotZoneMult]);
 
@@ -1796,6 +1837,8 @@ export default function ChartDesktop() {
 
         main.priceScale().applyOptions({ scaleMargins: { top: 0.05, bottom: 0.08 } });
 
+        attachCandleTooltip(chart, main, container);
+
         const ema1Line = chart.addSeries(LineSeries, { color: sEma1Color, lineWidth: 1 });
         const ema2Line = chart.addSeries(LineSeries, { color: sEma2Color, lineWidth: 1 });
         const se1Line = chart.addSeries(LineSeries, { color: "#1d4ed8", lineWidth: 2 });
@@ -1814,9 +1857,11 @@ export default function ChartDesktop() {
 
         const pivotPlugin = new PivotPointsPrimitive();
         main.attachPrimitive(pivotPlugin);
+        const lsPlugin = new LiquiditySwingsPrimitive();
+        main.attachPrimitive(lsPlugin);
 
         chartInstances.current[symbol] = chart;
-        seriesInstances.current[symbol] = { main, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, markerPlugin: createSeriesMarkers(main), labelPlugin, st1Plugin, st2Plugin, srmaPlugin, pivotPlugin, macd: null, atr: null };
+        seriesInstances.current[symbol] = { main, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, markerPlugin: createSeriesMarkers(main), labelPlugin, st1Plugin, st2Plugin, srmaPlugin, pivotPlugin, lsPlugin, macd: null, atr: null };
 
         const ro = new ResizeObserver(() => {
           if (!chartInstances.current[symbol]) return;
@@ -1828,7 +1873,7 @@ export default function ChartDesktop() {
       }
 
       if (!seriesInstances.current[symbol]) return;
-      const { main, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, markerPlugin, labelPlugin, st1Plugin, st2Plugin, srmaPlugin, pivotPlugin } = seriesInstances.current[symbol];
+      const { main, ema1: ema1Line, ema2: ema2Line, se1: se1Line, se2: se2Line, markerPlugin, labelPlugin, st1Plugin, st2Plugin, srmaPlugin, pivotPlugin, lsPlugin } = seriesInstances.current[symbol];
       main.applyOptions(niftySignalBindings[symbol] ? FAKE_CANDLE_COLORS : REAL_CANDLE_COLORS);
 
       const mapped = candles
@@ -1928,8 +1973,10 @@ export default function ChartDesktop() {
         st2Plugin.setData(sSt2Enabled ? calculateSuperTrend(displayCandles, sSt2Period, sSt2Mult) : []);
 
         pivotPlugin.setColors(sPivotPColor, sPivotRColor, sPivotSColor);
-        pivotPlugin.setData(sPivotEnabled ? calculateDailyPivots(validCandles, (symbolPivotDays.current[symbol] ??= new Map())) : []);
-        pivotPlugin.setZones(sPivotEnabled && sPivotZoneEnabled ? calculateATR(validCandles, 14) : [], sPivotZoneMult);
+        const marketValidCandles = filterMarketHoursCandles(validCandles);
+        pivotPlugin.setData(sPivotEnabled ? calculateDailyPivots(marketValidCandles, (symbolPivotDays.current[symbol] ??= new Map())) : []);
+        lsPlugin.setData(sLsEnabled ? computeLiquiditySwings(marketValidCandles, sLsLen) : []);
+        pivotPlugin.setZones(sPivotEnabled && sPivotZoneEnabled ? calculateATR(marketValidCandles, 14) : [], sPivotZoneMult);
 
         srmaPlugin.setColors(sSrmaBullColor, sSrmaBearColor, sSrmaNeutralColor);
         srmaPlugin.setData(sSrmaEnabled ? calculateSentimentRangeMA(displayCandles, {
@@ -2006,6 +2053,7 @@ export default function ChartDesktop() {
       sSuTime, sSuCount,
       sSrmaEnabled, sSrmaLength, sSrmaTrig, sSrmaAtr, sSrmaMult, sSrmaRange, sSrmaColorStyle, sSrmaBullColor, sSrmaBearColor, sSrmaNeutralColor,
       sPivotEnabled, sPivotPColor, sPivotRColor, sPivotSColor,
+      sLsEnabled, sLsLen,
       sAtrEnabled, sAtrPeriod, sAtrColor,
       sPivotZoneEnabled, sPivotZoneMult]);
 
@@ -2306,6 +2354,14 @@ export default function ChartDesktop() {
               <span style={{ color: "var(--theme-popup-label)" }} className="text-[10px] font-bold">±</span>
               <NumericField value={pivotZoneMult} onChange={setPivotZoneMult} allowDecimal className="w-10 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="0.3" />
               <span style={{ color: "var(--theme-popup-label)" }} className="text-[10px] font-bold">×ATR(14)</span>
+            </label>
+          </IndicatorMenu>
+          <IndicatorMenu label="LIQ SWING" enabledCount={Number(lsEnabled)}>
+            <label className="flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" checked={lsEnabled} onChange={(e) => setLsEnabled(e.target.checked)} className="h-3.5 w-3.5 accent-rose-500 cursor-pointer" />
+              <span style={{ color: "var(--theme-popup-text)" }} className="w-11 text-[10px] font-bold">LIQ SWING</span>
+              <span className="text-[10px] font-bold" style={{ color: "var(--theme-popup-label)" }}>LB</span>
+              <NumericField value={lsLen} onChange={setLsLen} className="w-10 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="14" />
             </label>
           </IndicatorMenu>
           <IndicatorMenu label="MACD" enabledCount={Number(macdEnabled)}>
@@ -2657,6 +2713,14 @@ export default function ChartDesktop() {
                 <span style={{ color: "var(--theme-popup-label)" }} className="text-[10px] font-bold">±</span>
                 <NumericField value={sPivotZoneMult} onChange={setSPivotZoneMult} allowDecimal className="w-10 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="0.3" />
                 <span style={{ color: "var(--theme-popup-label)" }} className="text-[10px] font-bold">×ATR(14)</span>
+              </label>
+            </IndicatorMenu>
+            <IndicatorMenu label="LIQ SWING" enabledCount={Number(sLsEnabled)}>
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" checked={sLsEnabled} onChange={(e) => setSLsEnabled(e.target.checked)} className="h-3.5 w-3.5 accent-rose-500 cursor-pointer" />
+                <span style={{ color: "var(--theme-popup-text)" }} className="w-11 text-[10px] font-bold">LIQ SWING</span>
+                <span className="text-[10px] font-bold" style={{ color: "var(--theme-popup-label)" }}>LB</span>
+                <NumericField value={sLsLen} onChange={setSLsLen} className="w-10 h-6 rounded text-center text-[10px] font-bold" style={{ background: "var(--theme-popup-field-bg)", border: "1px solid var(--theme-popup-field-border)", color: "var(--theme-popup-text)" }} fallback="14" />
               </label>
             </IndicatorMenu>
             <IndicatorMenu label="MACD" enabledCount={Number(sMacdEnabled)}>

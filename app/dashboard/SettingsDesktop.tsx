@@ -73,6 +73,7 @@ const STRATEGY_DISPLAY_NAMES: Record<string, string> = {
   superUTBotStrategy: "Super UT Bot",
   VWAPUTBotStrategy: "VWAP Double UT Bot",
   sumeshStrategy: "Sumesh Strategy",
+  sureshStrategy: "Suresh Strategy",
   utGptStrategy4: "UT GPT v4",
   utGptStrategy4X: "UT GPT v4X",
 };
@@ -155,6 +156,44 @@ export default function SettingsDesktop() {
   const trendJumpMinHealthyBody = watchdogSettings.trendJumpMinHealthyBody;
   const trendJumpSlPoints = watchdogSettings.trendJumpSlPoints;
   const trendJumpSlHoldSec = watchdogSettings.trendJumpSlHoldSec;
+  const trendJumpLiqEnabled = watchdogSettings.trendJumpLiqEnabled;
+  const trendJumpLiqBufUp = watchdogSettings.trendJumpLiqBufUp;
+  const trendJumpLiqBufDown = watchdogSettings.trendJumpLiqBufDown;
+  const trendJumpLiqRejExit = watchdogSettings.trendJumpLiqRejExit;
+  const sumeshEnabled = watchdogSettings.sumeshEnabled;
+  const sumeshMinBody = watchdogSettings.sumeshMinBody;
+  const sumeshMinBody2 = watchdogSettings.sumeshMinBody2;
+  const sumeshTriggerPts = watchdogSettings.sumeshTriggerPts;
+  const sumeshSlPoints = watchdogSettings.sumeshSlPoints;
+  const sumeshSlHoldSec = watchdogSettings.sumeshSlHoldSec;
+  const sumeshLiqEnabled = watchdogSettings.sumeshLiqEnabled;
+  const sumeshLiqBufUp = watchdogSettings.sumeshLiqBufUp;
+  const sumeshLiqBufDown = watchdogSettings.sumeshLiqBufDown;
+  const sumeshLiqRejExit = watchdogSettings.sumeshLiqRejExit;
+  const sureshEnabled = watchdogSettings.sureshEnabled;
+  const sureshMinBody = watchdogSettings.sureshMinBody;
+  const sureshTriggerPts = watchdogSettings.sureshTriggerPts;
+  const sureshHoldSec = watchdogSettings.sureshHoldSec;
+  const sureshMaxSec = watchdogSettings.sureshMaxSec;
+  const sureshSlPoints = watchdogSettings.sureshSlPoints;
+  const sureshSlHoldSec = watchdogSettings.sureshSlHoldSec;
+  const labheshEnabled = watchdogSettings.labheshEnabled;
+  const labheshLookback = watchdogSettings.labheshLookback;
+  const labheshBreakPts = watchdogSettings.labheshBreakPts;
+  const labheshSustainSec = watchdogSettings.labheshSustainSec;
+  const labheshSlPoints = watchdogSettings.labheshSlPoints;
+  const labheshSlHoldSec = watchdogSettings.labheshSlHoldSec;
+  const labheshLiqEnabled = watchdogSettings.labheshLiqEnabled;
+  const labheshLiqBufUp = watchdogSettings.labheshLiqBufUp;
+  const labheshLiqBufDown = watchdogSettings.labheshLiqBufDown;
+  const labheshLiqRejExit = watchdogSettings.labheshLiqRejExit;
+  const burstEnabled = watchdogSettings.burstEnabled;
+  const burstMinBody = watchdogSettings.burstMinBody;
+  const burstRatePts = watchdogSettings.burstRatePts;
+  const burstRateSec = watchdogSettings.burstRateSec;
+  const burstNextPts = watchdogSettings.burstNextPts;
+  const burstSlPoints = watchdogSettings.burstSlPoints;
+  const burstSlHoldSec = watchdogSettings.burstSlHoldSec;
 
   const [watchdogTab, setWatchdogTab] = useState<"profit" | "negative">("profit");
   const watchdogLoadedRef = useRef(false);
@@ -258,7 +297,7 @@ export default function SettingsDesktop() {
             trendScalpHoldSec: typeof data.trendScalpHoldSec === "number" ? data.trendScalpHoldSec : 10,
             liveReversalMinHealthyBody: typeof data.liveReversalMinHealthyBody === "number" ? data.liveReversalMinHealthyBody : 10,
             liveReversalSlPoints: typeof data.liveReversalSlPoints === "number" ? data.liveReversalSlPoints : 8,
-            liveReversalSlHoldSec: typeof data.liveReversalSlHoldSec === "number" ? data.liveReversalSlHoldSec : 10,
+            liveReversalSlHoldSec: typeof data.liveReversalSlHoldSec === "number" ? data.liveReversalSlHoldSec : 80,
             liveReversalRoomMin: typeof data.liveReversalRoomMin === "number" ? data.liveReversalRoomMin : 30,
             liveReversalRoomPts: typeof data.liveReversalRoomPts === "number" ? data.liveReversalRoomPts : 40,
             pivotZoneWidthAtr: typeof data.pivotZoneWidthAtr === "number" ? data.pivotZoneWidthAtr : 0.3,
@@ -266,11 +305,49 @@ export default function SettingsDesktop() {
             scalpMacdFilter: typeof data.scalpMacdFilter === "boolean" ? data.scalpMacdFilter : true,
             trendScalpMinHealthyBody: typeof data.trendScalpMinHealthyBody === "number" ? data.trendScalpMinHealthyBody : 10,
             trendScalpSlPoints: typeof data.trendScalpSlPoints === "number" ? data.trendScalpSlPoints : 8,
-            trendScalpSlHoldSec: typeof data.trendScalpSlHoldSec === "number" ? data.trendScalpSlHoldSec : 10,
+            trendScalpSlHoldSec: typeof data.trendScalpSlHoldSec === "number" ? data.trendScalpSlHoldSec : 80,
             trendJumpEnabled: Boolean(data.trendJumpEnabled),
             trendJumpMinHealthyBody: typeof data.trendJumpMinHealthyBody === "number" ? data.trendJumpMinHealthyBody : 10,
             trendJumpSlPoints: typeof data.trendJumpSlPoints === "number" ? data.trendJumpSlPoints : 8,
-            trendJumpSlHoldSec: typeof data.trendJumpSlHoldSec === "number" ? data.trendJumpSlHoldSec : 10,
+            trendJumpSlHoldSec: typeof data.trendJumpSlHoldSec === "number" ? data.trendJumpSlHoldSec : 80,
+            trendJumpLiqEnabled: Boolean(data.trendJumpLiqEnabled),
+            trendJumpLiqBufUp: typeof data.trendJumpLiqBufUp === "number" ? data.trendJumpLiqBufUp : 15,
+            trendJumpLiqBufDown: typeof data.trendJumpLiqBufDown === "number" ? data.trendJumpLiqBufDown : 15,
+            trendJumpLiqRejExit: typeof data.trendJumpLiqRejExit === "number" ? data.trendJumpLiqRejExit : 5,
+            sumeshEnabled: Boolean(data.sumeshEnabled),
+            sumeshMinBody: typeof data.sumeshMinBody === "number" ? data.sumeshMinBody : 20,
+            sumeshMinBody2: typeof data.sumeshMinBody2 === "number" ? data.sumeshMinBody2 : 20,
+            sumeshTriggerPts: typeof data.sumeshTriggerPts === "number" ? data.sumeshTriggerPts : 5,
+            sumeshSlPoints: typeof data.sumeshSlPoints === "number" ? data.sumeshSlPoints : 8,
+            sumeshSlHoldSec: typeof data.sumeshSlHoldSec === "number" ? data.sumeshSlHoldSec : 80,
+            sumeshLiqEnabled: Boolean(data.sumeshLiqEnabled),
+            sumeshLiqBufUp: typeof data.sumeshLiqBufUp === "number" ? data.sumeshLiqBufUp : 15,
+            sumeshLiqBufDown: typeof data.sumeshLiqBufDown === "number" ? data.sumeshLiqBufDown : 15,
+            sumeshLiqRejExit: typeof data.sumeshLiqRejExit === "number" ? data.sumeshLiqRejExit : 5,
+            sureshEnabled: Boolean(data.sureshEnabled),
+            sureshMinBody: typeof data.sureshMinBody === "number" ? data.sureshMinBody : 20,
+            sureshTriggerPts: typeof data.sureshTriggerPts === "number" ? data.sureshTriggerPts : 5,
+            sureshHoldSec: typeof data.sureshHoldSec === "number" ? data.sureshHoldSec : 5,
+            sureshMaxSec: typeof data.sureshMaxSec === "number" ? data.sureshMaxSec : 30,
+            sureshSlPoints: typeof data.sureshSlPoints === "number" ? data.sureshSlPoints : 8,
+            sureshSlHoldSec: typeof data.sureshSlHoldSec === "number" ? data.sureshSlHoldSec : 80,
+            labheshEnabled: Boolean(data.labheshEnabled),
+            labheshLookback: typeof data.labheshLookback === "number" ? data.labheshLookback : 10,
+            labheshBreakPts: typeof data.labheshBreakPts === "number" ? data.labheshBreakPts : 5,
+            labheshSustainSec: typeof data.labheshSustainSec === "number" ? data.labheshSustainSec : 30,
+            labheshSlPoints: typeof data.labheshSlPoints === "number" ? data.labheshSlPoints : 8,
+            labheshSlHoldSec: typeof data.labheshSlHoldSec === "number" ? data.labheshSlHoldSec : 80,
+            labheshLiqEnabled: Boolean(data.labheshLiqEnabled),
+            labheshLiqBufUp: typeof data.labheshLiqBufUp === "number" ? data.labheshLiqBufUp : 15,
+            labheshLiqBufDown: typeof data.labheshLiqBufDown === "number" ? data.labheshLiqBufDown : 15,
+            labheshLiqRejExit: typeof data.labheshLiqRejExit === "number" ? data.labheshLiqRejExit : 5,
+            burstEnabled: Boolean(data.burstEnabled),
+            burstMinBody: typeof data.burstMinBody === "number" ? data.burstMinBody : 10,
+            burstRatePts: typeof data.burstRatePts === "number" ? data.burstRatePts : 1.5,
+            burstRateSec: typeof data.burstRateSec === "number" ? data.burstRateSec : 1,
+            burstNextPts: typeof data.burstNextPts === "number" ? data.burstNextPts : 5,
+            burstSlPoints: typeof data.burstSlPoints === "number" ? data.burstSlPoints : 8,
+            burstSlHoldSec: typeof data.burstSlHoldSec === "number" ? data.burstSlHoldSec : 80,
           });
           watchdogLoadedRef.current = true;
         }
@@ -482,6 +559,44 @@ export default function SettingsDesktop() {
           trendJumpMinHealthyBody,
           trendJumpSlPoints,
           trendJumpSlHoldSec,
+          trendJumpLiqEnabled,
+          trendJumpLiqBufUp,
+          trendJumpLiqBufDown,
+          trendJumpLiqRejExit,
+          sumeshEnabled,
+          sumeshMinBody,
+          sumeshMinBody2,
+          sumeshTriggerPts,
+          sumeshSlPoints,
+          sumeshSlHoldSec,
+          sumeshLiqEnabled,
+          sumeshLiqBufUp,
+          sumeshLiqBufDown,
+          sumeshLiqRejExit,
+          sureshEnabled,
+          sureshMinBody,
+          sureshTriggerPts,
+          sureshHoldSec,
+          sureshMaxSec,
+          sureshSlPoints,
+          sureshSlHoldSec,
+          labheshEnabled,
+          labheshLookback,
+          labheshBreakPts,
+          labheshSustainSec,
+          labheshSlPoints,
+          labheshSlHoldSec,
+          labheshLiqEnabled,
+          labheshLiqBufUp,
+          labheshLiqBufDown,
+          labheshLiqRejExit,
+          burstEnabled,
+          burstMinBody,
+          burstRatePts,
+          burstRateSec,
+          burstNextPts,
+          burstSlPoints,
+          burstSlHoldSec,
         }),
       }).catch((err) => console.error("Failed to save watchdog settings:", err));
     }, 400);
@@ -520,6 +635,44 @@ export default function SettingsDesktop() {
     trendJumpMinHealthyBody,
     trendJumpSlPoints,
     trendJumpSlHoldSec,
+    trendJumpLiqEnabled,
+    trendJumpLiqBufUp,
+    trendJumpLiqBufDown,
+    trendJumpLiqRejExit,
+    sumeshEnabled,
+    sumeshMinBody,
+    sumeshMinBody2,
+    sumeshTriggerPts,
+    sumeshSlPoints,
+    sumeshSlHoldSec,
+    sumeshLiqEnabled,
+    sumeshLiqBufUp,
+    sumeshLiqBufDown,
+    sumeshLiqRejExit,
+    sureshEnabled,
+    sureshMinBody,
+    sureshTriggerPts,
+    sureshHoldSec,
+    sureshMaxSec,
+    sureshSlPoints,
+    sureshSlHoldSec,
+    labheshEnabled,
+    labheshLookback,
+    labheshBreakPts,
+    labheshSustainSec,
+    labheshSlPoints,
+    labheshSlHoldSec,
+    labheshLiqEnabled,
+    labheshLiqBufUp,
+    labheshLiqBufDown,
+    labheshLiqRejExit,
+    burstEnabled,
+    burstMinBody,
+    burstRatePts,
+    burstRateSec,
+    burstNextPts,
+    burstSlPoints,
+    burstSlHoldSec,
   ]);
 
   // Test API key when it changes (or provider changes)
