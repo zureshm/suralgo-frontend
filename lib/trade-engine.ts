@@ -1968,6 +1968,16 @@ function toMinutes(timeStr?: string): number {
 
 
 
+// Trade-card Time Range gate for scalp watchdogs — the same window the
+// strategy BUY path enforces, checked against the current IST clock.
+function scalpTimeOk(t: { rangeEnabled?: boolean; timeFrom: string; timeFromAmpm: string; timeTo: string; timeToAmpm: string }): boolean {
+  if (!t.rangeEnabled) return true;
+  const now = toMinutes(new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour12: false }));
+  const start = toMinutes12h(t.timeFrom, t.timeFromAmpm);
+  const end = toMinutes12h(t.timeTo, t.timeToAmpm);
+  return now < 0 || start < 0 || end < 0 || (now >= start && now <= end);
+}
+
 function toMinutes12h(timeStr: string, ampm: string): number {
 
   const match = String(timeStr).match(/(\d{1,2}):(\d{2})/);
@@ -4323,8 +4333,8 @@ function checkScalpingWatchdog(ltpMap: Record<string, number>) {
   if (!watchdogEnabled || !scalpingEnabled || !liveReversalEnabled) return;
 
   const scalpWatchList = [
-    ...waitingTrades.filter((t) => scalpingSymbols[t.symbol] !== false),
-    ...activeTrades.filter((t) => t.status === "ACTIVE" && !t.inPosition && scalpingSymbols[t.symbol] !== false),
+    ...waitingTrades.filter((t) => scalpingSymbols[t.symbol] !== false && scalpTimeOk(t)),
+    ...activeTrades.filter((t) => t.status === "ACTIVE" && !t.inPosition && scalpingSymbols[t.symbol] !== false && scalpTimeOk(t)),
   ];
   if (scalpWatchList.length === 0) return;
 
@@ -4941,8 +4951,8 @@ function checkTrendScalpWatchdog(ltpMap: Record<string, number>) {
   if (!watchdogEnabled || !scalpingEnabled || !trendScalpEnabled) return;
 
   const watchList = [
-    ...waitingTrades.filter((t) => scalpingSymbols[t.symbol] !== false),
-    ...activeTrades.filter((t) => t.status === "ACTIVE" && !t.inPosition && scalpingSymbols[t.symbol] !== false),
+    ...waitingTrades.filter((t) => scalpingSymbols[t.symbol] !== false && scalpTimeOk(t)),
+    ...activeTrades.filter((t) => t.status === "ACTIVE" && !t.inPosition && scalpingSymbols[t.symbol] !== false && scalpTimeOk(t)),
   ];
   if (watchList.length === 0) return;
 
@@ -5204,8 +5214,8 @@ function checkTrendJumpWatchdog(ltpMap: Record<string, number>) {
   if (!watchdogEnabled || !scalpingEnabled || !trendJumpEnabled) return;
 
   const watchList = [
-    ...waitingTrades.filter((t) => scalpingSymbols[t.symbol] !== false),
-    ...activeTrades.filter((t) => t.status === "ACTIVE" && !t.inPosition && scalpingSymbols[t.symbol] !== false),
+    ...waitingTrades.filter((t) => scalpingSymbols[t.symbol] !== false && scalpTimeOk(t)),
+    ...activeTrades.filter((t) => t.status === "ACTIVE" && !t.inPosition && scalpingSymbols[t.symbol] !== false && scalpTimeOk(t)),
   ];
   if (watchList.length === 0) return;
 
@@ -5392,8 +5402,8 @@ function checkLabheshScalpWatchdog(ltpMap: Record<string, number>) {
   if (!watchdogEnabled || !scalpingEnabled || !labheshEnabled) return;
 
   const watchList = [
-    ...waitingTrades.filter((t) => scalpingSymbols[t.symbol] !== false),
-    ...activeTrades.filter((t) => t.status === "ACTIVE" && !t.inPosition && scalpingSymbols[t.symbol] !== false),
+    ...waitingTrades.filter((t) => scalpingSymbols[t.symbol] !== false && scalpTimeOk(t)),
+    ...activeTrades.filter((t) => t.status === "ACTIVE" && !t.inPosition && scalpingSymbols[t.symbol] !== false && scalpTimeOk(t)),
   ];
   if (watchList.length === 0) return;
 
@@ -5538,8 +5548,8 @@ function checkBurstScalpWatchdog(ltpMap: Record<string, number>) {
   if (!watchdogEnabled || !scalpingEnabled || !burstEnabled) return;
 
   const watchList = [
-    ...waitingTrades.filter((t) => scalpingSymbols[t.symbol] !== false),
-    ...activeTrades.filter((t) => t.status === "ACTIVE" && !t.inPosition && scalpingSymbols[t.symbol] !== false),
+    ...waitingTrades.filter((t) => scalpingSymbols[t.symbol] !== false && scalpTimeOk(t)),
+    ...activeTrades.filter((t) => t.status === "ACTIVE" && !t.inPosition && scalpingSymbols[t.symbol] !== false && scalpTimeOk(t)),
   ];
   if (watchList.length === 0) return;
 
@@ -5849,8 +5859,8 @@ function checkSumeshScalpWatchdog(ltpMap: Record<string, number>) {
   if (!watchdogEnabled || !scalpingEnabled || !sumeshEnabled) return;
 
   const watchList = [
-    ...waitingTrades.filter((t) => scalpingSymbols[t.symbol] !== false),
-    ...activeTrades.filter((t) => t.status === "ACTIVE" && !t.inPosition && scalpingSymbols[t.symbol] !== false),
+    ...waitingTrades.filter((t) => scalpingSymbols[t.symbol] !== false && scalpTimeOk(t)),
+    ...activeTrades.filter((t) => t.status === "ACTIVE" && !t.inPosition && scalpingSymbols[t.symbol] !== false && scalpTimeOk(t)),
   ];
   if (watchList.length === 0) return;
 
@@ -6043,8 +6053,8 @@ function checkSureshScalpWatchdog(ltpMap: Record<string, number>) {
   if (!watchdogEnabled || !scalpingEnabled || !sureshEnabled) return;
 
   const watchList = [
-    ...waitingTrades.filter((t) => scalpingSymbols[t.symbol] !== false),
-    ...activeTrades.filter((t) => t.status === "ACTIVE" && !t.inPosition && scalpingSymbols[t.symbol] !== false),
+    ...waitingTrades.filter((t) => scalpingSymbols[t.symbol] !== false && scalpTimeOk(t)),
+    ...activeTrades.filter((t) => t.status === "ACTIVE" && !t.inPosition && scalpingSymbols[t.symbol] !== false && scalpTimeOk(t)),
   ];
   if (watchList.length === 0) return;
 
