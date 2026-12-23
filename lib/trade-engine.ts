@@ -5689,6 +5689,18 @@ let sumeshCooldown: { side: "CE" | "PE"; bucket: string } | null = null;
 let lastSumeshSeenBucket = "";
 let lastSumeshFiredBucket = "";
 
+// Check if a "YYYY-MM-DD HH:MM" time string is within market hours (09:15 - 15:30 IST)
+function isWithinMarketHoursString(timeStr: string): boolean {
+  const m = /^(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2})/.exec(timeStr);
+  if (!m) return false;
+  const hh = Number(m[2]);
+  const mm = Number(m[3]);
+  const minutesOfDay = hh * 60 + mm;
+  const marketOpen = 9 * 60 + 15; // 09:15
+  const marketClose = 15 * 60 + 30; // 15:30
+  return minutesOfDay >= marketOpen && minutesOfDay <= marketClose;
+}
+
 // Floor a "YYYY-MM-DD HH:MM" candle time to its 5-minute bucket start.
 function sumeshBucketStart(timeStr: string): string | null {
   const m = /^(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2})/.exec(timeStr);
@@ -5700,6 +5712,8 @@ function sumeshBucketStart(timeStr: string): string | null {
 function resampleNifty5Min(candles: NiftyCandle[]): NiftyCandle[] {
   const out: NiftyCandle[] = [];
   for (const c of candles) {
+    // Filter pre-market candles (before 09:15 IST) from liquidity calculations
+    if (!isWithinMarketHoursString(c.time)) continue;
     const key = sumeshBucketStart(c.time);
     if (!key) continue;
     const last = out[out.length - 1];

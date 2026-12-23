@@ -1154,10 +1154,24 @@ export function isValidCandle(candle: { time?: string | number; open?: number | 
 }
 
 /**
- * Check if a given candle time is within the allowed trading session (09:00 - 15:30 IST)
- * Handles "HH:MM", "YYYY-MM-DD HH:MM", ISO timestamps, and unix seconds.
- * Dated values are also rejected on weekends.
+ * Check if a candle time (Unix timestamp in seconds) is within market hours (09:15 - 15:30 IST).
+ * Chart times are stored as UTC seconds but represent IST wall-clock time, so t % 86400 gives
+ * the seconds-of-day in IST. This matches how resampleCandles already handles session anchoring.
  */
+export function isWithinMarketHoursFilter(time: number): boolean {
+  const secondsOfDay = time % 86400;
+  const marketOpen = 9 * 3600 + 15 * 60; // 09:15 IST in seconds
+  const marketClose = 15 * 3600 + 30 * 60; // 15:30 IST in seconds
+  return secondsOfDay >= marketOpen && secondsOfDay <= marketClose;
+}
+
+/**
+ * Filter candles to only include market-hour candles (09:15 - 15:30 IST).
+ * Returns a new array; original is unchanged.
+ */
+export function filterMarketHoursCandles<T extends { time: number }>(candles: T[]): T[] {
+  return candles.filter(c => isWithinMarketHoursFilter(c.time));
+}
 // Merge 1-min chart candles into a higher timeframe (3/5/10/15 min), anchored
 // at the 9:15 session open like Kite (9:15/9:20/9:25...). Chart times are IST
 // wall-clock stored as UTC seconds, so t % 86400 gives IST minutes-of-day.
@@ -1221,13 +1235,17 @@ export function calculateDailyPivots(
   candles: { time: number; high: number; low: number; close: number }[],
   dayCache?: Map<number, PivotDayOhlc>
 ): PivotSegment[] {
+  // Filter to market hours only (09:15 - 15:30 IST) to match TradingView behavior
+  // Pre-market candles should not affect pivot calculations
+  const marketCandles = filterMarketHoursCandles(candles);
+
   // Collapse candles into consecutive trading days (input is time-sorted).
   // With a cache, day OHLC accumulates across calls — candles the feed later
   // drops from its rolling window can't silently shift an earlier day's
   // high/low and move today's levels.
   let days: PivotDayOhlc[];
   if (dayCache) {
-    for (const c of candles) {
+    for (const c of marketCandles) {
       const t = Number(c.time);
       if (!Number.isFinite(t)) continue;
       const key = Math.floor(t / 86400);
@@ -1245,7 +1263,7 @@ export function calculateDailyPivots(
     days = [...dayCache.values()].sort((a, b) => a.key - b.key);
   } else {
     days = [];
-    for (const c of candles) {
+    for (const c of marketCandles) {
       const t = Number(c.time);
       if (!Number.isFinite(t)) continue;
       const key = Math.floor(t / 86400);
@@ -1462,25 +1480,28 @@ export function computeLiquiditySwings(
   length = 14,
   filterValue = 0
 ): LiquiditySwing[] {
-  const n = candles.length;
+  // Filter to market hours only (09:15 - 15:30 IST) to match TradingView behavior
+  // Pre-market candles should not affect liquidity swing calculations
+  const marketCandles = filterMarketHoursCandles(candles);
+  const n = marketCandles.length;
   const swings: LiquiditySwing[] = [];
   if (n === 0 || length < 1) return swings;
 
   const isPH = (p: number) => {
     if (p < length || p + length >= n + length) return false;
-    const h = candles[p].high;
-    for (let i = p - length; i <= Math.min(p + length, n - 1); i++) if (i !== p && candles[i].high >= h) return false;
+    const h = marketCandles[p].high;
+    for (let i = p - length; i <= Math.min(p + length, n - 1); i++) if (i !== p && marketCandles[i].high >= h) return false;
     return true;
   };
   const isPL = (p: number) => {
     if (p < length || p + length >= n + length) return false;
-    const l = candles[p].low;
-    for (let i = p - length; i <= Math.min(p + length, n - 1); i++) if (i !== p && candles[i].low <= l) return false;
+    const l = marketCandles[p].low;
+    for (let i = p - length; i <= Math.min(p + length, n - 1); i++) if (i !== p && marketCandles[i].low <= l) return false;
     return true;
   };
 
   type St = { top: number; btm: number; x1: number; count: number; crossed: boolean; crossIdx: number };
-  const toTime = (idx: number) => candles[Math.min(Math.max(idx, 0), n - 1)].time as number;
+  const toTime = (idx: number) => marketCandles[Math.min(Math.max(idx, 0), n - 1)].time as number;
   const flush = (st: St | null, dir: "high" | "low", endIdx: number | null, keepZero: boolean) => {
     if (!st) return;
     if (!keepZero && st.count <= filterValue) return; // line.delete when never activated
@@ -1504,7 +1525,7 @@ export function computeLiquiditySwings(
     const p = i - length; // candidate pivot index, confirmed at bar i
     const newPH = p >= 0 && isPH(p);
     const newPL = p >= 0 && isPL(p);
-    const lag = p >= 0 ? candles[p] : null;
+    const lag = p >= 0 ? marketCandles[p] : null;
 
     if (ph) {
       if (newPH) flush(ph, "high", p, false);
@@ -1516,16 +1537,16 @@ export function computeLiquiditySwings(
     }
 
     if (newPH) {
-      const pc = candles[p];
+      const pc = marketCandles[p];
       ph = { top: pc.high, btm: Math.max(pc.open, pc.close), x1: p, count: 0, crossed: false, crossIdx: -1 };
-    } else if (ph && !ph.crossed && candles[i].close > ph.top) {
+    } else if (ph && !ph.crossed && marketCandles[i].close > ph.top) {
       ph.crossed = true;
       ph.crossIdx = i;
     }
     if (newPL) {
-      const pc = candles[p];
+      const pc = marketCandles[p];
       pl = { top: Math.min(pc.open, pc.close), btm: pc.low, x1: p, count: 0, crossed: false, crossIdx: -1 };
-    } else if (pl && !pl.crossed && candles[i].close < pl.btm) {
+    } else if (pl && !pl.crossed && marketCandles[i].close < pl.btm) {
       pl.crossed = true;
       pl.crossIdx = i;
     }

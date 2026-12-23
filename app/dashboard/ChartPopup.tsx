@@ -22,6 +22,7 @@ import {
   PivotPointsPrimitive,
   computeLiquiditySwings,
   LiquiditySwingsPrimitive,
+  filterMarketHoursCandles,
 } from "@/lib/strategy-chart";
 
 interface NumericFieldProps extends Omit<React.ComponentProps<"input">, "value" | "onChange"> {
@@ -601,8 +602,9 @@ export default function ChartPopup({ open, onClose }: Props) {
       const tfCandles = resampleCandles(validCandles, niftyTf);
       const displayCandles = niftyHeikenAshi ? toHeikenAshi(tfCandles) : tfCandles;
       main.setData(displayCandles);
-      pivotPlugin.setData(pivotEnabled ? calculateDailyPivots(tfCandles, niftyPivotDays.current) : []);
-      lsPlugin.setData(lsEnabled ? computeLiquiditySwings(tfCandles) : []);
+      const marketTfCandles = filterMarketHoursCandles(tfCandles);
+      pivotPlugin.setData(pivotEnabled ? calculateDailyPivots(marketTfCandles, niftyPivotDays.current) : []);
+      lsPlugin.setData(lsEnabled ? computeLiquiditySwings(marketTfCandles) : []);
 
       // EMA overlays (computed on displayed candles — HA closes in Heiken Ashi mode)
       const closePrices = displayCandles.map(c => c.close);
@@ -803,8 +805,9 @@ export default function ChartPopup({ open, onClose }: Props) {
         const displayCandles = heikenAshi ? toHeikenAshi(validCandles) : validCandles;
         main.setData(displayCandles);
         if (!symbolPivotDays.current[symbol]) symbolPivotDays.current[symbol] = new Map();
-        pivotPlugin.setData(sPivotEnabled ? calculateDailyPivots(validCandles, symbolPivotDays.current[symbol]) : []);
-        lsPlugin.setData(sLsEnabled ? computeLiquiditySwings(validCandles) : []);
+        const marketValidCandles = filterMarketHoursCandles(validCandles);
+        pivotPlugin.setData(sPivotEnabled ? calculateDailyPivots(marketValidCandles, symbolPivotDays.current[symbol]) : []);
+        lsPlugin.setData(sLsEnabled ? computeLiquiditySwings(marketValidCandles) : []);
 
         // EMA lines (computed on displayed candles — HA closes in Heiken Ashi mode)
         const closePrices = displayCandles.map(c => c.close);

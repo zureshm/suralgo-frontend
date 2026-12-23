@@ -33,6 +33,7 @@ import {
   isWithinMarketHours,
   isValidCandle,
   resampleCandles,
+  filterMarketHoursCandles,
 } from "@/lib/strategy-chart";
 
 interface NumericFieldProps extends Omit<React.ComponentProps<"input">, "value" | "onChange"> {
@@ -1655,9 +1656,10 @@ export default function ChartDesktop() {
       }) : []);
 
       pivotPlugin.setColors(pivotPColor, pivotRColor, pivotSColor);
-      pivotPlugin.setData(pivotEnabled ? calculateDailyPivots(tfCandles, niftyPivotDays.current) : []);
-      lsPlugin.setData(lsEnabled ? computeLiquiditySwings(tfCandles, lsLen) : []);
-      pivotPlugin.setZones(pivotEnabled && pivotZoneEnabled ? calculateATR(tfCandles, 14) : [], pivotZoneMult);
+      const marketTfCandles = filterMarketHoursCandles(tfCandles);
+      pivotPlugin.setData(pivotEnabled ? calculateDailyPivots(marketTfCandles, niftyPivotDays.current) : []);
+      lsPlugin.setData(lsEnabled ? computeLiquiditySwings(marketTfCandles, lsLen) : []);
+      pivotPlugin.setZones(pivotEnabled && pivotZoneEnabled ? calculateATR(marketTfCandles, 14) : [], pivotZoneMult);
 
       se1Line?.setData(seEnabled ? shortMaSeries(displayCandles, se1Period, seTime, seCount, seMaType) : []);
       se2Line?.setData(seEnabled ? shortMaSeries(displayCandles, se2Period, seTime, seCount, seMaType) : []);
@@ -1971,9 +1973,10 @@ export default function ChartDesktop() {
         st2Plugin.setData(sSt2Enabled ? calculateSuperTrend(displayCandles, sSt2Period, sSt2Mult) : []);
 
         pivotPlugin.setColors(sPivotPColor, sPivotRColor, sPivotSColor);
-        pivotPlugin.setData(sPivotEnabled ? calculateDailyPivots(validCandles, (symbolPivotDays.current[symbol] ??= new Map())) : []);
-        lsPlugin.setData(sLsEnabled ? computeLiquiditySwings(validCandles, sLsLen) : []);
-        pivotPlugin.setZones(sPivotEnabled && sPivotZoneEnabled ? calculateATR(validCandles, 14) : [], sPivotZoneMult);
+        const marketValidCandles = filterMarketHoursCandles(validCandles);
+        pivotPlugin.setData(sPivotEnabled ? calculateDailyPivots(marketValidCandles, (symbolPivotDays.current[symbol] ??= new Map())) : []);
+        lsPlugin.setData(sLsEnabled ? computeLiquiditySwings(marketValidCandles, sLsLen) : []);
+        pivotPlugin.setZones(sPivotEnabled && sPivotZoneEnabled ? calculateATR(marketValidCandles, 14) : [], sPivotZoneMult);
 
         srmaPlugin.setColors(sSrmaBullColor, sSrmaBearColor, sSrmaNeutralColor);
         srmaPlugin.setData(sSrmaEnabled ? calculateSentimentRangeMA(displayCandles, {
